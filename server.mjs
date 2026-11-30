@@ -1,0 +1,75 @@
+// The whole web server: the player, the decks and nothing else. It keeps no state.
+//   /                 the player with the deck "demo"
+//   /<deck>           the player with that deck
+//   /decks/<deck>/... the files of a deck
+//   /healthz          "ok"
+import fs from "node:fs"
+import http from "node:http"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+  ".mp4": "video/mp4",
+  ".glb": "model/gltf-binary",
+  ".wasm": "application/wasm",
+}
+
+// decks: one directory or several. The first one that has the file wins.
+export function serve({ port = 0, host = "127.0.0.1", site = path.join(here, "site"), decks = path.join(here, "decks"), cache = false } = {}) {
+  const roots = [decks].flat()
+  const inside = (root, name) => {
+    const file = path.join(root, name)
+    return file.startsWith(root + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : null
+  }
+  const find = (name) => {
+    if (name.startsWith("/decks/")) {
+      for (const root of roots) {
+        const file = inside(root, name.slice(7))
+        if (file) return file
+      }
+      return null
+    }
+    if (name === "/") return path.join(site, "index.html")
+    const deck = name.match(/^\/([a-z0-9-]+)\/?$/)?.[1]
+    if (deck && roots.some((root) => inside(root, `${deck}/deck.json`))) return path.join(site, "index.html")
+    return inside(site, name)
+  }
+  const server = http.createServer((req, res) => {
+    let name
+    try {
+      name = decodeURIComponent(new URL(req.url, "http://x").pathname)
+    } catch {
+      return res.writeHead(400).end()
+    }
+    if (name === "/healthz") return res.writeHead(200, { "content-type": "text/plain" }).end("ok")
+    const file = find(name)
+    if (!file) return res.writeHead(404, { "content-type": "text/plain" }).end("Not found")
+    res.writeHead(200, {
+      "content-type": TYPES[path.extname(file)] || "application/octet-stream",
+      // Vendor files never change under one name. The rest is checked again on every load.
+      "cache-control": !cache ? "no-store" : name.startsWith("/vendor/") ? "public, max-age=86400" : "no-cache",
+    })
+    if (req.method === "HEAD") return res.end()
+    fs.createReadStream(file).pipe(res)
+  })
+  return new Promise((ready) =>
+    server.listen(port, host, () => ready({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })),
+  )
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 8080)
+  await serve({ port, host: "0.0.0.0", cache: true })
+  console.log(`slide listens on ${port}`)
+}

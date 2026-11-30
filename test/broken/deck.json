@@ -1,0 +1,33 @@
+{
+  "fps": 60,
+  "size": [
+    1920,
+    1080
+  ],
+  "checkpoints": [
+    {
+      "id": "paper",
+      "file": "../demo/cp/paper.html",
+      "enter": 72,
+      "hold": 60,
+      "exits": [
+        0
+      ]
+    },
+    {
+      "id": "rules",
+      "file": "../demo/cp/rules.html",
+      "enter": 96,
+      "hold": 50,
+      "exits": [
+        0
+      ]
+    },
+    {
+      "id": "bad",
+      "file": "cp/bad.html",
+      "enter": 40,
+      "hold": 1
+    }
+  ]
+}

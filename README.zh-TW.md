@@ -1,0 +1,97 @@
+<div align="center">
+
+<h1>slide</h1>
+
+<p><strong>簡報是一段有 checkpoint 的影片。Agent 寫影片，框架守住底線。</strong></p>
+
+[![CI](https://img.shields.io/github/actions/workflow/status/zyx-tw/slide/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/zyx-tw/slide/actions)
+[![License](https://img.shields.io/github/license/zyx-tw/slide?style=flat-square)](LICENSE)
+
+[English](README.md) | **繁體中文** | [简体中文](README.zh-CN.md)
+
+</div>
+
+![strip 工具輸出的 6 格：一個 checkpoint 的進場](docs/strip.png)
+
+給讓 agent 做簡報的人。一個 checkpoint（可以停下來的地方）就是一個網頁，agent 可以用 CSS、three.js、GSAP 或任何技術，講者拿到的按鍵永遠相同。
+
+## 功能
+
+- **把任何網頁當投影片播**：每個 checkpoint 是一個 HTML 檔，有進場段和循環段。
+- **換頁不切畫面**：上一個 checkpoint 的最後一格，和下一個的第 0 格逐像素相同。
+- **原路倒回去**：「上一頁」把進場倒著播。
+- **時間由播放器決定**：時鐘、計時器、亂數都由播放器給，第 57 格每次都是同一張圖。
+- **上台前抓出壞掉的 deck**：`check` 回報接縫不合、循環跳動、字太小、對比不足。
+
+## 快速開始
+
+```sh
+git clone https://github.com/zyx-tw/slide && cd slide
+node server.mjs
+```
+
+打開 http://localhost:8080，按右方向鍵。
+
+## 用法
+
+播放器按鍵：
+
+| 按鍵 | 動作 |
+|-----|------|
+| 右、空白 | 下一個 checkpoint，在循環的下一個出口格離開 |
+| 左 | 上一個 checkpoint，進場倒著播 |
+| F | 全螢幕 |
+| H | 畫筆 |
+| S | 講者視窗，顯示講稿 |
+
+做一份 deck：新增 `decks/<name>/deck.json` 和它的 checkpoint 檔，再打開 `/<name>`。
+
+```json
+{
+  "fps": 60,
+  "size": [1920, 1080],
+  "checkpoints": [
+    { "id": "paper", "file": "cp/paper.html", "enter": 72, "hold": 60, "exits": [0], "notes": "這裡要講的話。" }
+  ]
+}
+```
+
+`enter` 是進場的格數。`hold` 是循環的格數。`exits` 是循環裡「下一頁」可以離開的格。
+
+不開螢幕看 deck：
+
+```sh
+npm ci && npx playwright install chromium
+node tools/check.mjs demo                         # 所有問題，JSON 格式
+node tools/render.mjs demo film hold film.png      # 一格
+node tools/strip.mjs demo film 0 hold strip.png 6  # 一段畫面排成一張圖
+```
+
+用 MCP 把同一組工具交給 agent：
+
+```sh
+claude mcp add slide -- node /path/to/slide/tools/mcp.mjs
+```
+
+## 設定
+
+| 鍵 | 設定什麼 | 預設 |
+|-----|------|---------|
+| `PORT` | 伺服器的 port | `8080` |
+| `SLIDE_DECKS` | 工具讀 deck 的目錄 | `decks` |
+| `SLIDE_CHROME` | 工具啟動的 Chromium | Playwright 安裝的那個 |
+
+## 運作方式
+
+```mermaid
+flowchart LR
+  A[deck.json 與 checkpoint 檔] --> B[播放器：每個 checkpoint 一個 iframe，共用一個格數時鐘] --> C[畫面 = f（checkpoint，格數）]
+```
+
+播放器把每個 checkpoint 載入自己的 iframe，並在它的程式前面放 `shim.js`。shim 換掉時鐘、計時器、`requestAnimationFrame`、`Math.random`、CSS 動畫和 GSAP ticker，所以每個 checkpoint 顯示哪一格由播放器決定。伺服器不存狀態，也沒有密鑰。
+
+給 AI agent 的事實與開發方式見 [README.md](README.md#for-ai-agents)。
+
+## 授權
+
+[MIT](LICENSE)

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  .stack { transform-origin: 50% 50%; }
+  #new { opacity: 0; }
+</style>
+</head>
+<body>
+<canvas class="gl" id="gl"></canvas>
+<!-- Frame 0 repeats the last picture of paper.html. -->
+<div class="stack" id="stack">
+  <div class="sheet" style="--x:-36px; --y:36px; --r:-3deg"><i></i><i></i><i></i><i></i></div>
+  <div class="sheet" style="--x:-18px; --y:18px; --r:-1.5deg"><i></i><i></i><i></i><i></i></div>
+  <div class="sheet" style="--x:0px; --y:0px; --r:0deg"><i></i><i></i><i></i><i></i></div>
+  <div class="sheet" style="--x:18px; --y:-18px; --r:1.5deg"><i></i><i></i><i></i><i></i></div>
+  <div class="sheet" style="--x:36px; --y:-36px; --r:3deg"><i></i><i></i><i></i><i></i></div>
+</div>
+<h1 class="title" id="old">簡報不該是一疊紙</h1>
+<h1 class="title" id="new">它是一段影片</h1>
+<script type="module">
+  // three.js and a plain requestAnimationFrame loop. Entry ends at 1.5 s.
+  import { createRing, OMEGA } from "./ring.js"
+  const draw = createRing(document.getElementById("gl"))
+  const stack = document.getElementById("stack")
+  const old = document.getElementById("old")
+  const next = document.getElementById("new")
+  const clamp = (v) => Math.min(1, Math.max(0, v))
+  const out = (v) => 1 - (1 - v) ** 3
+  const frame = () => {
+    requestAnimationFrame(frame)
+    const t = performance.now() / 1000
+    const fold = out(clamp(t / 0.35))
+    stack.style.opacity = 1 - fold
+    stack.style.transform = fold ? `scale(${1 - 0.5 * fold})` : ""
+    old.style.opacity = 1 - clamp(t / 0.3)
+    next.style.opacity = clamp((t - 0.8) / 0.4)
+    draw({ angle: OMEGA * (t - 1.5), grow: out(clamp((t - 0.15) / 1.1)) })
+  }
+  requestAnimationFrame(frame)
+</script>
+</body>
+</html>

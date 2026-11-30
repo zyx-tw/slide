@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  /* CSS only. Entry ends at 1.2 s. The hold is one 1 s loop of the top sheet. */
+  @keyframes drop {
+    from { transform: translate(var(--x), -900px) rotate(-14deg); opacity: 0; }
+    to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 1; }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-22px); } }
+  .sheet { animation: drop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 0.1s) both; }
+  .title { animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 0.7s both; }
+  .bob { position: absolute; inset: 0; animation: bob 1s ease-in-out 1.2s infinite; }
+</style>
+</head>
+<body>
+<div class="stack">
+  <div class="sheet" style="--i:0; --x:-36px; --y:36px; --r:-3deg"><i></i><i></i><i></i><i></i></div>
+  <div class="sheet" style="--i:1; --x:-18px; --y:18px; --r:-1.5deg"><i></i><i></i><i></i><i></i></div>
+  <div class="sheet" style="--i:2; --x:0px; --y:0px; --r:0deg"><i></i><i></i><i></i><i></i></div>
+  <div class="sheet" style="--i:3; --x:18px; --y:-18px; --r:1.5deg"><i></i><i></i><i></i><i></i></div>
+  <div class="bob"><div class="sheet" style="--i:4; --x:36px; --y:-36px; --r:3deg"><i></i><i></i><i></i><i></i></div></div>
+</div>
+<h1 class="title">簡報不該是一疊紙</h1>
+</body>
+</html>
