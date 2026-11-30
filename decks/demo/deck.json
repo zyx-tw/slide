@@ -1,0 +1,39 @@
+{
+  "fps": 60,
+  "size": [
+    1920,
+    1080
+  ],
+  "checkpoints": [
+    {
+      "id": "paper",
+      "file": "cp/paper.html",
+      "enter": 72,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "傳統簡報是一疊紙，一頁一頁翻。\n每一頁之間沒有關係。"
+    },
+    {
+      "id": "film",
+      "file": "cp/film.html",
+      "enter": 90,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "把它想成一段影片。\ncheckpoint 是影片裡可以停下來的地方。"
+    },
+    {
+      "id": "rules",
+      "file": "cp/rules.html",
+      "enter": 96,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "框架只保證 4 件事。\n內容怎麼做，交給 agent。"
+    }
+  ]
+}
