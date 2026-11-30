@@ -4,6 +4,7 @@
 #   docker compose up -d
 #
 # The decks are files in ./data/decks: a deploy or a restart keeps them. Back up ./data.
+# ./data must belong to uid 1000, the user in the image: mkdir -p data/decks && chown -R 1000:1000 data
 name: slide
 
 services:

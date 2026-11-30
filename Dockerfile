@@ -11,7 +11,9 @@ RUN npm ci --omit=dev \
 COPY server.mjs app.mjs ./
 COPY site ./site
 COPY tools ./tools
-COPY decks/demo ./decks/demo
+COPY --chown=node:node decks/demo ./decks/demo
+# The deck directory belongs to the user the service runs as. A bind mount over it must too (uid 1000).
+RUN mkdir -p /data/decks && chown -R node:node /data
 ENV PORT=8080 SLIDE_DECKS=/data/decks
 EXPOSE 8080
 USER node

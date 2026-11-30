@@ -35,14 +35,12 @@ export function serve({ port = 0, host = "127.0.0.1", site = path.join(here, "si
   const inside = (root, name) => {
     const file = path.join(root, name)
     if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return null
-    let real, base
     try {
-      real = fs.realpathSync(file)
-      base = fs.realpathSync(root)
+      const real = fs.realpathSync(file)
+      return real.startsWith(fs.realpathSync(root) + path.sep) && fs.statSync(real).isFile() ? file : null
     } catch {
       return null
     }
-    return real.startsWith(base + path.sep) && fs.statSync(real).isFile() ? file : null
   }
   const find = (name) => {
     if (name.startsWith("/decks/")) {

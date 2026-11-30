@@ -63,3 +63,5 @@ await serve({
   },
 })
 console.log(`slide listens on ${port}, MCP ${TOKEN ? "on" : "off"}`)
+// Chromium keeps the process alive: leave at once when asked to stop. Uploads are swapped in whole.
+for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0))

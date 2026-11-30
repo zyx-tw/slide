@@ -272,4 +272,4 @@ server.registerTool("check", {
 return server
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await makeServer().connect(new StdioServerTransport())
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await makeServer().connect(new StdioServerTransport())
