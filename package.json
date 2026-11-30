@@ -7,7 +7,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node server.mjs",
-    "check": "node tools/check.mjs",
+    "check": "node decks/carrel/gen.mjs --check && node tools/check.mjs",
     "accept": "node tools/accept.mjs",
     "mcp": "node tools/mcp.mjs"
   },
