@@ -44,3 +44,18 @@ svg { left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; }
 .desk .top { left: -16px; right: -16px; top: 92px; height: 6px; border-radius: 3px; background: currentColor; }
 .desk .lamp { left: 84px; top: 40px; width: 32px; height: 32px; border-radius: 16px; background: currentColor; }
 .desk.mine { color: var(--foreground); }
+
+/* The first page of a section. */
+.secn { color: var(--muted-foreground); font-size: 110px; line-height: 130px; }
+.sect { font-size: 92px; line-height: 120px; font-weight: 500; white-space: nowrap; }
+
+.th { font-size: 32px; line-height: 48px; font-weight: 500; white-space: nowrap; }
+.cell.s { font-size: 28px; }
+.mono.s { font-size: 24px; }
+.pt { border-radius: 50%; background: var(--foreground); }
+.chip { height: 56px; border: 2px solid var(--foreground); border-radius: 12px; background: var(--background); text-align: center; font-size: 24px; line-height: 52px; }
+.frame { border: 3px dashed var(--dim); border-radius: 20px; }
+.box.soft { border-color: var(--border); background: var(--muted); }
+.bar { border: 3px solid var(--foreground); border-radius: 12px; }
+.bar.dash { border-style: dashed; border-color: var(--dim); }
+.bar.fill { background: var(--foreground); }
