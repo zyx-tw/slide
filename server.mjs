@@ -1,9 +1,10 @@
-// The whole web server: the player, the decks and nothing else. It keeps no state.
+// The web server: the player and the decks. It keeps no state of its own: decks are files in a directory.
 //   /                 the menu: every deck
 //   /decks.json       the same list as JSON
 //   /<deck>           the player with that deck
 //   /decks/<deck>/... the files of a deck
 //   /healthz          "ok"
+// SLIDE_DECKS moves the decks out of the image, to a directory that outlives it.
 import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
@@ -27,7 +28,8 @@ const TYPES = {
 }
 
 // decks: one directory or several. The first one that has the file wins.
-export function serve({ port = 0, host = "127.0.0.1", site = path.join(here, "site"), decks = path.join(here, "decks"), cache = false } = {}) {
+// handle(req, res, name) answers a request first, when it returns true.
+export function serve({ port = 0, host = "127.0.0.1", site = path.join(here, "site"), decks = process.env.SLIDE_DECKS || path.join(here, "decks"), cache = false, handle } = {}) {
   const roots = [decks].flat()
   const inside = (root, name) => {
     const file = path.join(root, name)
@@ -48,7 +50,7 @@ export function serve({ port = 0, host = "127.0.0.1", site = path.join(here, "si
   }
   // Only the first root is listed: the others hold decks that are not for an audience.
   const list = () =>
-    fs.readdirSync(roots[0], { withFileTypes: true })
+    (fs.existsSync(roots[0]) ? fs.readdirSync(roots[0], { withFileTypes: true }) : [])
       .filter((d) => d.isDirectory() && /^[a-z0-9-]+$/.test(d.name) && inside(roots[0], `${d.name}/deck.json`))
       .map((d) => {
         try {
@@ -60,13 +62,14 @@ export function serve({ port = 0, host = "127.0.0.1", site = path.join(here, "si
       })
       .filter(Boolean)
       .sort((a, b) => a.name.localeCompare(b.name))
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     let name
     try {
       name = decodeURIComponent(new URL(req.url, "http://x").pathname)
     } catch {
       return res.writeHead(400).end()
     }
+    if (handle && (await handle(req, res, name))) return
     if (name === "/healthz") return res.writeHead(200, { "content-type": "text/plain" }).end("ok")
     if (name === "/decks.json") return res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" }).end(JSON.stringify(list()))
     const file = find(name)

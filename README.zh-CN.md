@@ -44,7 +44,7 @@ node server.mjs
 | H | 画笔 |
 | S | 讲者窗口，显示讲稿 |
 
-做一份 deck：新增 `decks/<name>/deck.json` 和它的 checkpoint 文件。`/` 的列表会列出它，`/<name>` 播放它。
+做一份 deck：把 `<name>/deck.json` 和它的 checkpoint 文件放进 deck 目录（`SLIDE_DECKS`，默认 `decks/`）。`/` 的列表会列出它，`/<name>` 播放它。在运行中的服务上，agent 用 MCP 写 deck，写完马上能播，不用 build。
 
 ```json
 {
@@ -72,14 +72,18 @@ node tools/strip.mjs demo film 0 hold strip.png 6  # 一段画面排成一张图
 
 ```sh
 claude mcp add slide -- node /path/to/slide/tools/mcp.mjs
+claude mcp add --transport http slide https://slide.zyx.tw/mcp --header "Authorization: Bearer $SLIDE_TOKEN"
 ```
+
+运行服务：`SLIDE_DECKS=/data/decks SLIDE_TOKEN=<token> node app.mjs`。它提供播放器，并在 `/mcp` 提供工具给带 token 的人。
 
 ## 设定
 
 | 键 | 设定什么 | 默认 |
 |-----|------|---------|
 | `PORT` | 服务器的 port | `8080` |
-| `SLIDE_DECKS` | 工具读 deck 的目录 | `decks` |
+| `SLIDE_DECKS` | deck 的目录，服务器、工具和服务都读它 | `decks` |
+| `SLIDE_TOKEN` | `app.mjs` 的 `/mcp` bearer token，没设就关闭 `/mcp` | 无 |
 | `SLIDE_CHROME` | 工具启动的 Chromium | Playwright 安装的那个 |
 
 ## 运作方式
@@ -89,7 +93,7 @@ flowchart LR
   A[deck.json 与 checkpoint 文件] --> B[播放器：每个 checkpoint 一个 iframe，共用一个格数时钟] --> C[画面 = f（checkpoint，格数）]
 ```
 
-播放器把每个 checkpoint 载入自己的 iframe，并在它的程序前面放 `shim.js`。shim 换掉时钟、计时器、`requestAnimationFrame`、`Math.random`、CSS 动画和 GSAP ticker，所以每个 checkpoint 显示哪一格由播放器决定。服务器不存状态，也没有密钥。
+播放器把每个 checkpoint 载入自己的 iframe，并在它的程序前面放 `shim.js`。shim 换掉时钟、计时器、`requestAnimationFrame`、`Math.random`、CSS 动画和 GSAP ticker，所以每个 checkpoint 显示哪一格由播放器决定。deck 是一个目录里的文件，服务不存其他东西。
 
 给 AI agent 的事实与开发方式見 [README.md](README.md#for-ai-agents)。
 

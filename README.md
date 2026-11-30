@@ -44,7 +44,7 @@ Keys in the player:
 | H | Pen |
 | S | Speaker window with the notes |
 
-Make a deck: add `decks/<name>/deck.json` and its checkpoint files. The menu at `/` lists it and `/<name>` plays it.
+Make a deck: put `<name>/deck.json` and its checkpoint files in the deck directory (`SLIDE_DECKS`, `decks/` by default). The menu at `/` lists it and `/<name>` plays it. On a running service, an agent writes decks over MCP and they play at once, with no build.
 
 ```json
 {
@@ -68,18 +68,22 @@ node tools/render.mjs demo film hold film.png      # one frame
 node tools/strip.mjs demo film 0 hold strip.png 6  # a stretch as one image
 ```
 
-Give the same tools to an agent over MCP:
+Give the same tools to an agent over MCP, on your machine or from the service:
 
 ```sh
 claude mcp add slide -- node /path/to/slide/tools/mcp.mjs
+claude mcp add --transport http slide https://slide.zyx.tw/mcp --header "Authorization: Bearer $SLIDE_TOKEN"
 ```
+
+Run the service: `SLIDE_DECKS=/data/decks SLIDE_TOKEN=<token> node app.mjs`. It serves the player and the tools at `/mcp`, for whoever sends the token.
 
 ## Configuration
 
 | Key | Sets | Default |
 |-----|------|---------|
 | `PORT` | Port of the server | `8080` |
-| `SLIDE_DECKS` | Directory the tools read decks from | `decks` |
+| `SLIDE_DECKS` | Directory of the decks, for the server, the tools and the service | `decks` |
+| `SLIDE_TOKEN` | Bearer token of `/mcp` in `app.mjs`. Without it `/mcp` is off | none |
 | `SLIDE_CHROME` | Chromium binary the tools start | the one Playwright installed |
 
 ## How it works
@@ -89,7 +93,7 @@ flowchart LR
   A[deck.json and checkpoint files] --> B[player: one iframe per checkpoint, one frame clock] --> C[picture = f of checkpoint and frame]
 ```
 
-The player loads each checkpoint in its own iframe and puts `shim.js` in front of its code. The shim replaces the clock, the timers, `requestAnimationFrame`, `Math.random`, CSS animations and the GSAP ticker, so the player decides which frame every checkpoint shows. The server keeps no state and holds no secret.
+The player loads each checkpoint in its own iframe and puts `shim.js` in front of its code. The shim replaces the clock, the timers, `requestAnimationFrame`, `Math.random`, CSS animations and the GSAP ticker, so the player decides which frame every checkpoint shows. The decks are files in one directory, and the service keeps nothing else.
 
 ## For AI agents
 
@@ -97,13 +101,13 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 
 - **Summary**: A web player for talks made of checkpoints (HTML files with an entry and a loop), with tools that render and check them.
 - **Type**: web
-- **Interfaces**: HTTP `https://slide.zyx.tw/<deck>` and `/decks.json`, MCP `slide` (stdio, `node tools/mcp.mjs`), CLI `node tools/{check,render,strip,pair}.mjs`
+- **Interfaces**: HTTP `https://slide.zyx.tw/<deck>` and `/decks.json`, MCP `slide` (HTTP `https://slide.zyx.tw/mcp` with a bearer token, or stdio `node tools/mcp.mjs`), CLI `node tools/{check,render,strip,pair}.mjs`
 - **Install**: `npm ci && npx playwright install chromium`
-- **Run**: `node server.mjs`
+- **Run**: `node server.mjs`, or `node app.mjs` for the player with MCP
 - **Verify**: `npm run accept` prints `29 of 29 passed`
 - **Config**: `PORT`, `SLIDE_DECKS`, `SLIDE_CHROME`
-- **Secrets**: none
-- **Limits**: Decks live in this repository, the server stores nothing. The MCP server runs on your machine only. Safari is not tested. Neighbour checkpoints mount on the main thread and can drop 1 to 4 frames when a hold starts.
+- **Secrets**: `SLIDE_TOKEN`, the bearer token of `/mcp`
+- **Limits**: One token writes every deck. Safari is not tested. Neighbour checkpoints mount on the main thread and can drop 1 to 4 frames when a hold starts.
 
 ## Development
 
