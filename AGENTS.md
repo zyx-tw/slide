@@ -18,9 +18,10 @@ Rules for changing this repository.
 4. A new check gets a case in `test/broken/` that makes it fail.
 5. A deck uses shared libraries from `/vendor/`. A library that only one deck needs goes into that deck.
 6. A deck in this repository takes its colours from `/theme.css` (soft white paper, warm ink), unless its owner asks for another look. The framework does not enforce a theme.
-7. Text in a checkpoint is 24 px or more at 1920 by 1080 and has a contrast of 3 or more.
-8. Tools print JSON on stdout and exit 1 on a problem. An error names the cause and the fix.
-9. Run the tools on Linux with software WebGL (the default flags in `tools/lib.mjs`), so pixels compare across machines.
+7. A deck is a full talk, not a teaser: a cover, an outline, sections that go from the overview to the details, a recap and an ending. A content page is about half text and half picture, and shows its section and page number. Write complete sentences a reader can follow without the speaker.
+8. Text in a checkpoint is 24 px or more at 1920 by 1080 and has a contrast of 3 or more.
+9. Tools print JSON on stdout and exit 1 on a problem. An error names the cause and the fix.
+10. Run the tools on Linux with software WebGL (the default flags in `tools/lib.mjs`), so pixels compare across machines.
 
 ## Deploy
 
