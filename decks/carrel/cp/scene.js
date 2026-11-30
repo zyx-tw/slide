@@ -122,10 +122,8 @@ export function play(k) {
     const sv = v("svc"), wake = v("wake"), dt = v("dots")
     show(wire, sv)
     show(who, sv)
-    show(svc, sv)
-    const g = Math.round(lerp(82, 250, wake))
-    svc.style.borderColor = `rgb(${g}, ${g}, ${g})`
-    svc.style.color = `rgb(${g}, ${g}, ${g})`
+    // Asleep, the service steps back. Awake, it is full ink.
+    show(svc, sv * lerp(0.3, 1, wake))
     show(asleep, sv * (1 - wake))
     show(awake, sv * wake)
     dots.forEach((dot, i) => {

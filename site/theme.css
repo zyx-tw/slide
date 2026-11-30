@@ -1,0 +1,10 @@
+/* The house theme: soft white paper and warm ink, the tokens of ui.zyx.tw as sRGB.
+   The player, the menu and the decks in this repository use it. A deck may bring its own. */
+:root {
+  --background: #f8f7f1; /* oklch(0.975 0.008 95) */
+  --foreground: #241e1a; /* oklch(0.24 0.012 60) */
+  --muted: #efede6; /* oklch(0.945 0.009 90) */
+  --muted-foreground: #67625d; /* oklch(0.5 0.01 70), 5.6:1 on the background */
+  --border: #dfddd7; /* the ink at 12% */
+  --dim: #b8b6b0; /* the ink at 30%, for shapes that step back */
+}
