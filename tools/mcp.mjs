@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { checkDeck } from "./checks.mjs"
-import { DECKS, frameOf, open, shot, start, stripImage } from "./lib.mjs"
+import { DECKS, InputError, frameOf, open, shot, start, stripImage } from "./lib.mjs"
 
 const INSTRUCTIONS = `Slide plays a deck like a film with stops. You write the content; the framework owns time and paging.
 
@@ -28,7 +28,7 @@ Work loop: read the deck, write a checkpoint (the result is its check), look wit
 
 const browser = await start()
 const root = (deck) => {
-  if (!/^[a-z0-9-]+$/.test(deck)) throw new Error(`Bad deck name "${deck}". Use lowercase letters, digits and dashes.`)
+  if (!/^[a-z0-9-]+$/.test(deck)) throw new InputError(`deck must be lowercase letters, digits and dashes, got "${deck}". Example: {"deck": "my-talk"}`)
   return path.join(DECKS, deck)
 }
 const load = (deck) => {
@@ -42,7 +42,11 @@ const safe = (fn) => async (args) => {
   try {
     return await fn(args)
   } catch (e) {
-    return { isError: true, content: [{ type: "text", text: String(e?.message || e) }] }
+    // Only an InputError is the caller's to fix. Anything else is a fault of the tool, and says so.
+    const message = e instanceof InputError
+      ? e.message
+      : `The tool failed, not your input (${String(e?.message || e).slice(0, 300)}). Call it again with the same arguments. If it fails again, call check with {"deck": "${args?.deck ?? "demo"}"} to see the state of the deck.`
+    return { isError: true, content: [{ type: "text", text: message }] }
   }
 }
 
@@ -56,7 +60,7 @@ server.registerTool("read", {
   const d = load(deck)
   if (!id) return text(d)
   const cp = d.checkpoints.find((c) => c.id === id)
-  if (!cp) throw new Error(`No checkpoint "${id}". Use one of: ${d.checkpoints.map((c) => c.id).join(", ") || "(none yet)"}`)
+  if (!cp) throw new InputError(`id must be a checkpoint of this deck, got "${id}". Use one of: ${d.checkpoints.map((c) => c.id).join(", ") || "(none yet, leave id out)"}`)
   return text({ ...cp, html: fs.readFileSync(path.join(root(deck), cp.file), "utf8") })
 }))
 
@@ -77,11 +81,11 @@ server.registerTool("write", {
 }, safe(async ({ deck, id, html, enter, hold, exits, notes, reverse, after, files = [] }) => {
   const dir = root(deck)
   const d = load(deck)
-  if (exits?.some((x) => x >= hold)) throw new Error(`Every exit must be below hold (${hold}).`)
+  if (exits?.some((x) => x >= hold)) throw new InputError(`exits must each be below hold (${hold}), got [${exits.join(", ")}]. Example: {"exits": [0]}`)
   fs.mkdirSync(path.join(dir, "cp"), { recursive: true })
   for (const f of files) {
     const to = path.resolve(dir, f.path)
-    if (!to.startsWith(dir + path.sep)) throw new Error(`File path "${f.path}" leaves the deck. Use a path like cp/shared.css.`)
+    if (!to.startsWith(dir + path.sep)) throw new InputError(`files[].path must stay inside the deck, got "${f.path}". Example: {"path": "cp/shared.css"}`)
     fs.mkdirSync(path.dirname(to), { recursive: true })
     fs.writeFileSync(to, f.content)
   }
@@ -91,7 +95,7 @@ server.registerTool("write", {
   if (at >= 0) d.checkpoints[at] = cp
   else {
     const k = after ? d.checkpoints.findIndex((c) => c.id === after) : -1
-    if (after && k < 0) throw new Error(`No checkpoint "${after}" to insert after.`)
+    if (after && k < 0) throw new InputError(`after must be an existing checkpoint id, got "${after}". Use one of: ${d.checkpoints.map((c) => c.id).join(", ") || "(none yet, leave after out)"}`)
     d.checkpoints.splice(after ? k + 1 : d.checkpoints.length, 0, cp)
   }
   fs.writeFileSync(path.join(dir, "deck.json"), JSON.stringify(d, null, 2))

@@ -9,6 +9,8 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 export const DECKS = process.env.SLIDE_DECKS || path.join(repo, "decks")
 // Decks that exist only to make the checks fail.
 export const FIXTURES = path.join(repo, "test")
+// An error the caller can fix: the message names the field, the value it got and a valid one.
+export class InputError extends Error {}
 export const W = 1920
 export const H = 1080
 
@@ -30,7 +32,7 @@ export async function open({ query = "manual", width = W, height = H, deck = "de
     page, pad, logs, deck: deckData,
     index: (id) => {
       const i = /^\d+$/.test(id) ? Number(id) - 1 : deckData.checkpoints.findIndex((c) => c.id === id)
-      if (!deckData.checkpoints[i]) throw new Error(`No checkpoint "${id}". Use one of: ${deckData.checkpoints.map((c) => c.id).join(", ")}`)
+      if (!deckData.checkpoints[i]) throw new InputError(`id must be a checkpoint of this deck, got "${id}". Use one of: ${deckData.checkpoints.map((c) => c.id).join(", ")}`)
       return i
     },
     close: async () => {
@@ -54,7 +56,7 @@ export function frameOf(cp, spec = "hold") {
   if (name === "hold") return cp.enter + add
   if (name === "exit") return cp.enter + (cp.exits ?? [0])[0] + add
   if (name === "loop") return cp.enter + cp.hold + add
-  throw new Error(`Bad frame "${spec}". Use a number, hold, exit, loop, or hold+N`)
+  throw new InputError(`frame must be a number, hold, exit, loop or hold+N, got "${spec}". Example: {"frame": "hold+10"}`)
 }
 
 export async function shot(s, i, frame) {
