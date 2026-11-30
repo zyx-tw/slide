@@ -15,6 +15,7 @@ probe() {
 probe /healthz 200
 probe / 200
 probe /demo 200
+probe /decks.json 200
 probe /shim.js 200
 probe /decks/demo/deck.json 200
 probe /decks/demo/cp/paper.html 200
