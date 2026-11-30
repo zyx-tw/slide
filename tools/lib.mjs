@@ -6,7 +6,7 @@ import { serve } from "../server.mjs"
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 // Where decks live. SLIDE_DECKS moves them out of the checkout.
-export const DECKS = process.env.SLIDE_DECKS || path.join(repo, "decks")
+export const DECKS = path.resolve(process.env.SLIDE_DECKS || path.join(repo, "decks"))
 // Decks that exist only to make the checks fail.
 export const FIXTURES = path.join(repo, "test")
 // An error the caller can fix: the message names the field, the value it got and a valid one.
@@ -18,16 +18,24 @@ export const H = 1080
 // SLIDE_ENGINE=webkit and SLIDE_DPR=2 repeat a run on another engine or pixel density.
 export async function open({ query = "manual", width = W, height = H, deck = "demo", browser: shared } = {}) {
   const site = await serve({ decks: [DECKS, FIXTURES] })
-  const browser = shared || (await start())
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(process.env.SLIDE_DPR || 1) })
-  const page = await context.newPage()
+  let browser, context, page, pad, deckData
   const logs = []
-  page.on("console", (m) => m.type() === "error" && logs.push(m.text()))
-  page.on("pageerror", (e) => logs.push(String(e)))
-  await page.goto(`${site.url}/${deck}?${query}`)
-  await page.waitForFunction(() => window.slide?.loaded, null, { timeout: 60000 })
-  const pad = await context.newPage()
-  const deckData = await page.evaluate(() => slide.deck)
+  try {
+    browser = shared || (await start())
+    context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(process.env.SLIDE_DPR || 1) })
+    page = await context.newPage()
+    page.on("console", (m) => m.type() === "error" && logs.push(m.text()))
+    page.on("pageerror", (e) => logs.push(String(e)))
+    await page.goto(`${site.url}/${deck}?${query}`)
+    await page.waitForFunction(() => window.slide?.loaded, null, { timeout: 60000 })
+    pad = await context.newPage()
+    deckData = await page.evaluate(() => slide.deck)
+  } catch (e) {
+    // A session that did not open leaves nothing behind.
+    await (shared ? context?.close() : browser?.close())?.catch(() => {})
+    site.close()
+    throw e
+  }
   return {
     page, pad, logs, deck: deckData,
     index: (id) => {

@@ -1,4 +1,7 @@
 name: release
+
+# A push to main deploys the image ci passed to VM 117 through land:
+# carrel-deployd there runs deploy/carrel-start.sh.
 on:
   push:
     branches: [main]
@@ -12,6 +15,6 @@ jobs:
       id-token: write
     with:
       images: '["ghcr.io/zyx-tw/slide"]'
-      target: service
-      tenant: zyx1121
+      target: land
+      tenant: compose
       app: slide
