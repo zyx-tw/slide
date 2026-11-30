@@ -1,6 +1,7 @@
 // The MCP tools: list, read, write, put, remove, render, strip, check.
 // Over stdio: node tools/mcp.mjs. Over HTTP: app.mjs serves the same tools at /mcp.
 // Decks live in DECKS/<deck>/. Nothing but protocol messages goes to stdout.
+import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -40,8 +41,11 @@ const shared = () => (browser ??= start().then((b) => {
   browser = undefined
   throw e
 }))
+// Names the server answers itself, so a deck by that name could never play.
+const RESERVED = new Set(["decks", "decks-json", "healthz", "mcp", "vendor", "shim-js", "theme-css", "index-html", "menu-html"])
 const root = (deck) => {
   if (!/^[a-z0-9-]+$/.test(deck)) throw new InputError(`deck must be lowercase letters, digits and dashes, got "${deck}". Example: {"deck": "my-talk"}`)
+  if (RESERVED.has(deck)) throw new InputError(`deck must not be a name the server uses, got "${deck}". Example: {"deck": "my-talk"}`)
   return path.join(DECKS, deck)
 }
 const load = (deck) => {
@@ -59,6 +63,12 @@ const inside = (deck, file) => {
   const to = path.resolve(dir, file)
   if (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(file) || file.split("/").some((p) => p.startsWith(".")) || !to.startsWith(dir + path.sep))
     throw new InputError(`path must be a relative path inside the deck, got "${file}". Example: {"path": "cp/shared.css"}`)
+  // No link on the way, from the deck directory down: a link could lead out of the deck.
+  for (let at = dir; ; ) {
+    if (fs.existsSync(at) && fs.lstatSync(at).isSymbolicLink()) throw new InputError(`path must not pass through a link, got "${file}". Call read with {"deck": "${deck}"} to see the files.`)
+    if (at === to) break
+    at = path.join(at, path.relative(at, to).split(path.sep)[0])
+  }
   return to
 }
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] })
@@ -110,7 +120,7 @@ server.registerTool("read", {
   if (!id) return text(d)
   const cp = d.checkpoints.find((c) => c.id === id)
   if (!cp) throw new InputError(`id must be a checkpoint of this deck, got "${id}". Use one of: ${d.checkpoints.map((c) => c.id).join(", ") || "(none yet, leave id out)"}`)
-  return text({ ...cp, html: fs.readFileSync(path.join(root(deck), cp.file), "utf8") })
+  return text({ ...cp, html: fs.readFileSync(inside(deck, cp.file), "utf8") })
 }))
 
 server.registerTool("write", {
@@ -171,17 +181,25 @@ server.registerTool("put", {
       try {
         d = JSON.parse(body.toString("utf8"))
       } catch (e) {
-        throw new InputError(`deck.json must be JSON, got an error: ${e.message}`)
+        throw new InputError(`deck.json must be JSON, got an error: ${e.message}. Example: {"title": "Talk", "fps": 60, "size": [1920, 1080], "checkpoints": []}`)
       }
       if (!Array.isArray(d.checkpoints)) throw new InputError(`deck.json must have a checkpoints list. Example: {"title": "Talk", "fps": 60, "size": [1920, 1080], "checkpoints": []}`)
+      for (const cp of d.checkpoints) inside(deck, String(cp?.file ?? ""))
     }
-    return [inside(deck, f.path), body, f.path]
+    const to = inside(deck, f.path)
+    if (fs.existsSync(to) && !fs.lstatSync(to).isFile()) throw new InputError(`path must name a file, got "${f.path}", a folder of the deck. Example: {"path": "${f.path}/index.html"}`)
+    return [to, body, f.path]
   })
+  // Every file is checked before the first one is written. Each file is swapped in whole.
   for (const [to, body] of out) {
     fs.mkdirSync(path.dirname(to), { recursive: true })
-    const tmp = `${to}.${process.pid}.tmp`
-    fs.writeFileSync(tmp, body)
-    fs.renameSync(tmp, to)
+    const tmp = path.join(path.dirname(to), `.put-${crypto.randomUUID()}`)
+    try {
+      fs.writeFileSync(tmp, body, { flag: "wx" })
+      fs.renameSync(tmp, to)
+    } finally {
+      fs.rmSync(tmp, { force: true })
+    }
   }
   return text({ deck, written: out.map(([, body, p]) => ({ path: p, bytes: body.length })), url: `/${deck}`, next: fs.existsSync(path.join(dir, "deck.json")) ? `check {"deck": "${deck}"}` : "put deck.json" })
 }))
@@ -194,9 +212,9 @@ server.registerTool("remove", {
   const dir = root(deck)
   if (confirm !== deck) throw new InputError(`confirm must repeat the deck name, got "${confirm}". Example: {"deck": "${deck}", "confirm": "${deck}"}`)
   if (!fs.existsSync(dir)) throw new InputError(`deck must exist, got "${deck}". Call list to see the decks.`)
-  if (file) {
+  if (file !== undefined) {
     const at = inside(deck, file)
-    if (!fs.existsSync(at)) throw new InputError(`path must be a file of the deck, got "${file}".`)
+    if (!fs.existsSync(at) || !fs.lstatSync(at).isFile()) throw new InputError(`path must be a file of the deck, got "${file}". Call read with {"deck": "${deck}"} to see the files.`)
     fs.rmSync(at)
     return text({ deck, removed: file })
   }

@@ -1,12 +1,16 @@
 // The service: the web server, and the MCP tools at /mcp for whoever holds SLIDE_TOKEN.
 // Decks live in SLIDE_DECKS, a directory that outlives the image, so a new deck needs no build.
 import crypto from "node:crypto"
+import fs from "node:fs"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
 import { serve } from "./server.mjs"
 import { makeServer } from "./tools/mcp.mjs"
 
 const TOKEN = process.env.SLIDE_TOKEN || ""
 if (!process.env.SLIDE_DECKS) throw new Error("SLIDE_DECKS must name the deck directory, e.g. SLIDE_DECKS=/data/decks")
+// Fail at start, not at the first upload, when the deck directory cannot be written.
+fs.mkdirSync(process.env.SLIDE_DECKS, { recursive: true })
+fs.accessSync(process.env.SLIDE_DECKS, fs.constants.W_OK)
 const digest = (v) => crypto.createHash("sha256").update(v).digest()
 const allowed = (req) => {
   const got = /^Bearer (.+)$/.exec(req.headers.authorization || "")?.[1]
