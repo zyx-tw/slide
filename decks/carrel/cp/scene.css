@@ -1,0 +1,33 @@
+@import url("https://ui.zyx.tw/fonts/maple-mono-nf-cn.css");
+
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0a0a0a; color: #fafafa; }
+body { font-family: "Maple Mono NF CN", ui-monospace, monospace; font-weight: 400; }
+body > * { position: absolute; }
+
+.title { left: 0; right: 0; top: 800px; margin: 0; text-align: center; font-size: 64px; line-height: 80px; font-weight: 500; }
+
+/* A carrel: three partitions, a desk top and a lamp. */
+.desk { left: 0; top: 0; width: 200px; height: 140px; margin: -70px 0 0 -100px; color: #525252; }
+.desk i { position: absolute; box-sizing: border-box; }
+.desk .wall { inset: 0; border: 6px solid currentColor; border-bottom: 0; border-radius: 14px 14px 0 0; }
+.desk .top { left: -16px; right: -16px; top: 92px; height: 6px; border-radius: 3px; background: currentColor; }
+.desk .lamp { left: 84px; top: 40px; width: 32px; height: 32px; border-radius: 16px; background: currentColor; }
+.desk.mine { color: #fafafa; }
+
+.term { left: 310px; top: 170px; width: 1300px; height: 460px; box-sizing: border-box; padding: 56px 64px; border: 2px solid #262626; border-radius: 24px; background: #111; font-size: 32px; line-height: 72px; white-space: pre; }
+.term div { height: 72px; }
+.term .dim { color: #a3a3a3; }
+.term .cur { display: inline-block; width: 20px; height: 44px; margin-left: 12px; vertical-align: -8px; background: #fafafa; }
+
+.tile { top: 250px; width: 380px; height: 300px; box-sizing: border-box; padding: 48px 40px; border: 2px solid #262626; border-radius: 24px; }
+.tile b { display: block; font-size: 48px; line-height: 64px; font-weight: 500; }
+.tile span { display: block; margin-top: 56px; color: #a3a3a3; font-size: 24px; line-height: 40px; white-space: nowrap; }
+
+.wire { left: 420px; top: 398px; width: 760px; height: 4px; background: #262626; }
+.dot { left: 0; top: 388px; width: 24px; height: 24px; margin-left: -12px; border-radius: 12px; background: #fafafa; }
+.who { left: 220px; top: 372px; width: 180px; text-align: right; color: #a3a3a3; font-size: 32px; line-height: 56px; }
+.svc { left: 1200px; top: 290px; width: 360px; height: 220px; box-sizing: border-box; border: 6px solid #525252; border-radius: 24px; text-align: center; font-size: 44px; line-height: 208px; font-weight: 500; }
+.state { left: 1080px; top: 540px; width: 600px; text-align: center; color: #a3a3a3; font-size: 32px; line-height: 48px; }
+
+.url { left: 0; right: 0; top: 300px; text-align: center; font-size: 96px; line-height: 120px; font-weight: 500; }
+.cmd { left: 0; right: 0; top: 470px; text-align: center; color: #a3a3a3; font-size: 28px; line-height: 40px; white-space: pre; }
