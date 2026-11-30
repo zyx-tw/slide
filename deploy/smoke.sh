@@ -17,6 +17,7 @@ probe / 200
 probe /demo 200
 probe /decks.json 200
 probe /shim.js 200
+probe /theme.css 200
 probe /decks/demo/deck.json 200
 probe /decks/demo/cp/paper.html 200
 probe /no-such-deck 404

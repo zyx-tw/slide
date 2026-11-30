@@ -6,19 +6,20 @@
 <title>Slide</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://ui.zyx.tw/fonts/maple-mono-nf-cn.css">
+<link rel="stylesheet" href="/theme.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  body { font-family: "Maple Mono NF CN", ui-monospace, monospace; color: #fafafa; }
-  #slide { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; background: #0a0a0a; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: var(--background); overflow: hidden; }
+  body { font-family: "Maple Mono NF CN", ui-monospace, monospace; color: var(--foreground); }
+  #slide { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--background); overflow: hidden; }
   #slide iframe { position: absolute; z-index: 1; inset: 0; width: 1920px; height: 1080px; border: 0; }
   #pen { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
   #pen.on { pointer-events: auto; cursor: crosshair; }
   /* Idle: the pen layer takes the pointer so the checkpoint below cannot show a cursor. */
   body.idle, body.idle #pen { cursor: none; pointer-events: auto; }
-  #speaker { display: none; box-sizing: border-box; height: 100%; padding: 48px; background: #0a0a0a; }
+  #speaker { display: none; box-sizing: border-box; height: 100%; padding: 48px; background: var(--background); }
   #speaker h1 { margin: 0 0 24px; font-size: 24px; font-weight: 500; }
   #speaker p { margin: 0 0 24px; font-size: 24px; line-height: 40px; white-space: pre-wrap; }
-  #speaker .quiet { color: #8a8a8a; font-size: 16px; }
+  #speaker .quiet { color: var(--muted-foreground); font-size: 16px; }
   .speaker #slide { display: none; }
   .speaker #speaker { display: block; }
 </style>

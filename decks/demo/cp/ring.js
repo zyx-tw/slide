@@ -11,7 +11,7 @@ export function createRing(canvas) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.setSize(1920, 1080, false)
   const scene = new THREE.Scene()
-  scene.fog = new THREE.Fog(0x0a0a0a, 8, 14.5)
+  scene.fog = new THREE.Fog(0xf8f7f1, 8, 14.5)
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 50)
   camera.position.set(0, 3.4, 10.5)
   camera.lookAt(0, -1.1, 0)
@@ -20,7 +20,7 @@ export function createRing(canvas) {
   face.width = 480
   face.height = 270
   const g = face.getContext("2d")
-  g.fillStyle = "#fafafa"
+  g.fillStyle = "#241e1a"
   g.fillRect(0, 0, 480, 270)
   const bar = (y, w, h, c) => {
     g.fillStyle = c
@@ -28,10 +28,10 @@ export function createRing(canvas) {
     g.roundRect(40, y, w, h, h / 2)
     g.fill()
   }
-  bar(40, 220, 32, "#a3a3a3")
-  bar(96, 400, 20, "#d4d4d4")
-  bar(140, 320, 20, "#d4d4d4")
-  bar(184, 260, 20, "#d4d4d4")
+  bar(40, 220, 32, "#6e6a65")
+  bar(96, 400, 20, "#4e4945")
+  bar(140, 320, 20, "#4e4945")
+  bar(184, 260, 20, "#4e4945")
   const map = new THREE.CanvasTexture(face)
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = 8

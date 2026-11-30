@@ -22,7 +22,7 @@ Rules the framework enforces. check reports each break with its cause and fix:
 4. Reverse: "previous" runs the entry backward. This works when the picture is a function of time. If yours keeps state, set reverse to false and previous will cut.
 5. Text stays inside the canvas, is 24 px or larger, and has enough contrast.
 
-Shared files: /vendor/three.min.js (ES module) and /vendor/gsap.min.js (classic script) from a checkpoint file. If content loads something async, set window.slideReady to a promise; frame 0 waits for it.
+Shared files: /theme.css (the house colours as CSS variables: --background, --foreground, --muted, --muted-foreground, --border, --dim; soft white paper and warm ink, use them unless the user asks for another look), /vendor/three.min.js (ES module) and /vendor/gsap.min.js (classic script) from a checkpoint file. If content loads something async, set window.slideReady to a promise; frame 0 waits for it.
 
 Work loop: list the decks, read the deck, write a checkpoint (the result is its check), look with render or strip, fix, repeat. render and strip accept frame numbers or the words hold, exit, loop, and hold+N.`
 
