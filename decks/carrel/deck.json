@@ -1,0 +1,70 @@
+{
+  "title": "Carrel：每人一個角落",
+  "fps": 60,
+  "size": [
+    1920,
+    1080
+  ],
+  "checkpoints": [
+    {
+      "id": "desk",
+      "file": "cp/desk.html",
+      "enter": 60,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "Carrel 這個字是圖書館留給一位研究生的書桌。\n這個平台就是這個意思。"
+    },
+    {
+      "id": "corner",
+      "file": "cp/corner.html",
+      "enter": 72,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "實驗室有一座 Proxmox VE 叢集。\n每個成員在裡面有自己的角落。"
+    },
+    {
+      "id": "say",
+      "file": "cp/say.html",
+      "enter": 120,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "成員不用學 Proxmox。\n跟 agent 說要什麼，拿回 SSH 指令。"
+    },
+    {
+      "id": "yours",
+      "file": "cp/yours.html",
+      "enter": 66,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "每個人有配額、私有網路、公開 port。\n還有 *.你.winlab.tw 的網域。"
+    },
+    {
+      "id": "service",
+      "file": "cp/service.html",
+      "enter": 78,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "Service 是只在有請求時才跑的 image。\n沒請求時不佔記憶體，約 100 ms 醒來。\n這份簡報就跑在上面。"
+    },
+    {
+      "id": "connect",
+      "file": "cp/connect.html",
+      "enter": 66,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "在 Claude Code 加 1 個 MCP 端點。\n用 WinLab 帳號登入就能用。"
+    }
+  ]
+}
