@@ -30,7 +30,7 @@ git clone https://github.com/zyx-tw/slide && cd slide
 node server.mjs
 ```
 
-打开 http://localhost:8080，按右方向键。
+打开 http://localhost:8080，选一份 deck，按右方向键。
 
 ## 用法
 
@@ -44,10 +44,11 @@ node server.mjs
 | H | 画笔 |
 | S | 讲者窗口，显示讲稿 |
 
-做一份 deck：新增 `decks/<name>/deck.json` 和它的 checkpoint 文件，再打开 `/<name>`。
+做一份 deck：新增 `decks/<name>/deck.json` 和它的 checkpoint 文件。`/` 的列表会列出它，`/<name>` 播放它。
 
 ```json
 {
+  "title": "列表上的名字",
   "fps": 60,
   "size": [1920, 1080],
   "checkpoints": [

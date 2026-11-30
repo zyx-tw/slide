@@ -24,7 +24,7 @@ Rules the framework enforces. check reports each break with its cause and fix:
 
 Shared files: /vendor/three.min.js (ES module) and /vendor/gsap.min.js (classic script) from a checkpoint file. If content loads something async, set window.slideReady to a promise; frame 0 waits for it.
 
-Work loop: read the deck, write a checkpoint (the result is its check), look with render or strip, fix, repeat. render and strip accept frame numbers or the words hold, exit, loop, and hold+N.`
+Work loop: list the decks, read the deck, write a checkpoint (the result is its check), look with render or strip, fix, repeat. render and strip accept frame numbers or the words hold, exit, loop, and hold+N.`
 
 const browser = await start()
 const root = (deck) => {
@@ -51,6 +51,19 @@ const safe = (fn) => async (args) => {
 }
 
 const server = new McpServer({ name: "slide", version: "0.1.0" }, { instructions: INSTRUCTIONS })
+
+server.registerTool("list", {
+  description: "List every deck: its name, title and number of checkpoints.",
+  inputSchema: {},
+  annotations: { readOnlyHint: true },
+}, safe(async () => text(
+  fs.existsSync(DECKS)
+    ? fs.readdirSync(DECKS).filter((n) => fs.existsSync(path.join(DECKS, n, "deck.json"))).map((n) => {
+        const d = load(n)
+        return { deck: n, title: d.title || n, checkpoints: d.checkpoints.length }
+      })
+    : [],
+)))
 
 server.registerTool("read", {
   description: "Read a deck: its checkpoints in order, and the source of one checkpoint when id is given.",

@@ -5,7 +5,7 @@ Rules for changing this repository.
 ## Layout
 
 - `server.mjs`: the whole web server. It keeps no state.
-- `site/`: the player (`index.html`), the clock takeover (`shim.js`) and shared libraries (`vendor/`).
+- `site/`: the menu (`menu.html`), the player (`index.html`), the clock takeover (`shim.js`) and shared libraries (`vendor/`).
 - `decks/<name>/`: one deck. `deck.json` plus its checkpoint files. Every deck here ships in the image and is public at `/<name>`.
 - `test/broken/`: a deck that must fail `check`. It never ships.
 - `tools/`: `check`, `render`, `strip`, `pair`, `accept` and the MCP server. They share `lib.mjs` and `checks.mjs`.

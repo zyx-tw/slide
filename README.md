@@ -30,7 +30,7 @@ git clone https://github.com/zyx-tw/slide && cd slide
 node server.mjs
 ```
 
-Open http://localhost:8080 and press the right arrow.
+Open http://localhost:8080, pick a deck and press the right arrow.
 
 ## Usage
 
@@ -44,10 +44,11 @@ Keys in the player:
 | H | Pen |
 | S | Speaker window with the notes |
 
-Make a deck: add `decks/<name>/deck.json` and its checkpoint files, then open `/<name>`.
+Make a deck: add `decks/<name>/deck.json` and its checkpoint files. The menu at `/` lists it and `/<name>` plays it.
 
 ```json
 {
+  "title": "Name in the menu",
   "fps": 60,
   "size": [1920, 1080],
   "checkpoints": [
@@ -96,7 +97,7 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 
 - **Summary**: A web player for talks made of checkpoints (HTML files with an entry and a loop), with tools that render and check them.
 - **Type**: web
-- **Interfaces**: HTTP `https://slide.zyx.tw/<deck>`, MCP `slide` (stdio, `node tools/mcp.mjs`), CLI `node tools/{check,render,strip,pair}.mjs`
+- **Interfaces**: HTTP `https://slide.zyx.tw/<deck>` and `/decks.json`, MCP `slide` (stdio, `node tools/mcp.mjs`), CLI `node tools/{check,render,strip,pair}.mjs`
 - **Install**: `npm ci && npx playwright install chromium`
 - **Run**: `node server.mjs`
 - **Verify**: `npm run accept` prints `29 of 29 passed`

@@ -1,5 +1,6 @@
 // The whole web server: the player, the decks and nothing else. It keeps no state.
-//   /                 the player with the deck "demo"
+//   /                 the menu: every deck
+//   /decks.json       the same list as JSON
 //   /<deck>           the player with that deck
 //   /decks/<deck>/... the files of a deck
 //   /healthz          "ok"
@@ -40,11 +41,25 @@ export function serve({ port = 0, host = "127.0.0.1", site = path.join(here, "si
       }
       return null
     }
-    if (name === "/") return path.join(site, "index.html")
+    if (name === "/") return path.join(site, "menu.html")
     const deck = name.match(/^\/([a-z0-9-]+)\/?$/)?.[1]
     if (deck && roots.some((root) => inside(root, `${deck}/deck.json`))) return path.join(site, "index.html")
     return inside(site, name)
   }
+  // Only the first root is listed: the others hold decks that are not for an audience.
+  const list = () =>
+    fs.readdirSync(roots[0], { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^[a-z0-9-]+$/.test(d.name) && inside(roots[0], `${d.name}/deck.json`))
+      .map((d) => {
+        try {
+          const deck = JSON.parse(fs.readFileSync(path.join(roots[0], d.name, "deck.json"), "utf8"))
+          return { name: d.name, title: deck.title || d.name, checkpoints: deck.checkpoints?.length || 0, url: `/${d.name}` }
+        } catch {
+          return null
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.name.localeCompare(b.name))
   const server = http.createServer((req, res) => {
     let name
     try {
@@ -53,6 +68,7 @@ export function serve({ port = 0, host = "127.0.0.1", site = path.join(here, "si
       return res.writeHead(400).end()
     }
     if (name === "/healthz") return res.writeHead(200, { "content-type": "text/plain" }).end("ok")
+    if (name === "/decks.json") return res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" }).end(JSON.stringify(list()))
     const file = find(name)
     if (!file) return res.writeHead(404, { "content-type": "text/plain" }).end("Not found")
     res.writeHead(200, {
