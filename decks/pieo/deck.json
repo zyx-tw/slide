@@ -1,0 +1,170 @@
+{
+  "title": "PIEO：快、可擴充、可程式的硬體封包排程器",
+  "fps": 60,
+  "size": [
+    1920,
+    1080
+  ],
+  "checkpoints": [
+    {
+      "id": "cover",
+      "file": "cp/cover.html",
+      "enter": 96,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "今天的論文是 PIEO。\n它是一個放在網卡上的封包排程器，快、可擴充，也可以程式化。"
+    },
+    {
+      "id": "outline",
+      "file": "cp/outline.html",
+      "enter": 90,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "今天分 5 段。\n先講背景和 PIFO 的限制，再講 PIEO 的想法。\n重點是硬體設計，最後討論它為什麼不能管線化。"
+    },
+    {
+      "id": "why",
+      "file": "cp/why.html",
+      "enter": 90,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "100G 下，送 1 個 MTU 只有 120 ns。\n1 次 DRAM 存取就要 100 ns。\n所以排程放到網卡硬體上，但要能程式化，也要撐住上萬條 flow。"
+    },
+    {
+      "id": "pifo",
+      "file": "cp/pifo.html",
+      "enter": 102,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "PIFO 是目前最通用的可程式排程器。\n它像 priority queue，依 rank 插入，從頭取出。\n問題是每格都要比較器，FPGA 上放不到 2K 個。"
+    },
+    {
+      "id": "wf2q",
+      "file": "cp/wf2q.html",
+      "enter": 120,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "WF2Q+ 要同時決定何時能送和送的順序。\n時間 5 時 4 個 flow 都能送，理想是 finish 最小的 C。\n依 start 排的 PIFO 會先放出 D，順序就錯了。\n數字是示意，論文的例子在 Fig. 2。"
+    },
+    {
+      "id": "pieo",
+      "file": "cp/pieo.html",
+      "enter": 126,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "PIEO 給每個元素 rank 和合格條件。\n取出時只看合格的，拿 rank 最小的。\n另外有 dequeue(f)，可以取出指定元素，改 rank 再放回。"
+    },
+    {
+      "id": "tradeoff",
+      "file": "cp/tradeoff.html",
+      "enter": 90,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "硬體的關鍵取捨是 list 放哪裡。\nflip-flop 快但貴，SRAM 便宜但每 cycle 只能存取幾次。\nPIEO 把資料放 SRAM，只把指標留在 flip-flop。"
+    },
+    {
+      "id": "layout",
+      "file": "cp/layout.html",
+      "enter": 126,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "這是 N 等於 16 的例子，8 個 sublist，每個 4 格。\n指標陣列依每個 sublist 的最小 rank 排序。\n照指標讀，就是整條排好的 list。"
+    },
+    {
+      "id": "dualport",
+      "file": "cp/dualport.html",
+      "enter": 138,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "雙 port SRAM 有 2 組獨立的存取口。\n每個 sublist 分散存在 4 塊 SRAM 的同一個位址。\n所以 port A 和 port B 在 1 個 cycle 各讀 1 整個 sublist。"
+    },
+    {
+      "id": "ops",
+      "file": "cp/ops.html",
+      "enter": 108,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "每個操作固定 4 個 cycle。\nCycle 2 讀、Cycle 4 寫，都用掉 2 個 port。\n讀 S' 是為了守住 Invariant 1，代價是 SRAM 最多 2 倍。"
+    },
+    {
+      "id": "eval",
+      "file": "cp/eval.html",
+      "enter": 96,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "在同一塊 FPGA 上，PIFO 放 1K，PIEO 放 30K。\n每個操作 50 ns，夠 100G 送 MTU。\n但端到端實驗只跑了 100 條 flow。"
+    },
+    {
+      "id": "pipeline",
+      "file": "cp/pipeline.html",
+      "enter": 144,
+      "hold": 60,
+      "exits": [
+        0
+      ],
+      "notes": "這是我想問的問題。\n2 個 port 在讀和寫的 cycle 都被佔滿。\n下一個操作提早開始，會在 cycle 4 跟前一個的寫衝突。\n作者在 p.377 自己承認這點。"
+    },
+    {
+      "id": "math",
+      "file": "cp/math.html",
+      "enter": 108,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "算一下數字。\nMTU 有 120 ns，PIEO 用 100 ns，勉強夠。\n64B 小封包只有 6.7 ns，不算前導碼和間隔是 5.1 ns。\n就算是 1 GHz 的 ASIC，2 個操作也要 8 ns。"
+    },
+    {
+      "id": "ask",
+      "file": "cp/ask.html",
+      "enter": 102,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "問題念一次就好。\n追問看對方怎麼答，再選 1 題。"
+    },
+    {
+      "id": "summary",
+      "file": "cp/summary.html",
+      "enter": 84,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "回顧 3 件事。\nPIEO 的抽象比 PIFO 強。\n2 層結構讓它大 30 倍。\n代價是不能管線化，小封包跟不上。"
+    },
+    {
+      "id": "end",
+      "file": "cp/end.html",
+      "enter": 72,
+      "hold": 1,
+      "exits": [
+        0
+      ],
+      "notes": "謝謝大家。"
+    }
+  ]
+}
