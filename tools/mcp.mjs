@@ -42,7 +42,7 @@ const shared = () => (browser ??= start().then((b) => {
   throw e
 }))
 // Names the server answers itself, so a deck by that name could never play.
-const RESERVED = new Set(["decks", "decks-json", "healthz", "mcp", "vendor", "shim-js", "theme-css", "index-html", "menu-html"])
+const RESERVED = new Set(["decks", "healthz", "mcp"])
 const root = (deck) => {
   if (!/^[a-z0-9-]+$/.test(deck)) throw new InputError(`deck must be lowercase letters, digits and dashes, got "${deck}". Example: {"deck": "my-talk"}`)
   if (RESERVED.has(deck)) throw new InputError(`deck must not be a name the server uses, got "${deck}". Example: {"deck": "my-talk"}`)
@@ -95,8 +95,13 @@ server.registerTool("list", {
 }, safe(async () => text(
   fs.existsSync(DECKS)
     ? fs.readdirSync(DECKS).filter((n) => fs.existsSync(path.join(DECKS, n, "deck.json"))).map((n) => {
-        const d = load(n)
-        return { deck: n, title: d.title || n, checkpoints: d.checkpoints.length }
+        // One broken deck does not hide the others.
+        try {
+          const d = load(n)
+          return { deck: n, title: d.title || n, checkpoints: d.checkpoints.length }
+        } catch (e) {
+          return { deck: n, error: String(e.message).slice(0, 200) }
+        }
       })
     : [],
 )))
@@ -120,7 +125,7 @@ server.registerTool("read", {
   if (!id) return text(d)
   const cp = d.checkpoints.find((c) => c.id === id)
   if (!cp) throw new InputError(`id must be a checkpoint of this deck, got "${id}". Use one of: ${d.checkpoints.map((c) => c.id).join(", ") || "(none yet, leave id out)"}`)
-  return text({ ...cp, html: fs.readFileSync(inside(deck, cp.file), "utf8") })
+  return text({ ...cp, html: fs.readFileSync(inside(deck, String(cp.file).replace(/^\.\//, "")), "utf8") })
 }))
 
 server.registerTool("write", {
@@ -141,13 +146,13 @@ server.registerTool("write", {
   const dir = root(deck)
   const d = load(deck)
   if (exits?.some((x) => x >= hold)) throw new InputError(`exits must each be below hold (${hold}), got [${exits.join(", ")}]. Example: {"exits": [0]}`)
-  fs.mkdirSync(path.join(dir, "cp"), { recursive: true })
-  for (const f of files) {
-    const to = inside(deck, f.path)
+  // Every path is checked before the first write, the checkpoint and deck.json too.
+  const extra = files.map((f) => [inside(deck, f.path), f.content])
+  const page = inside(deck, `cp/${id}.html`), manifest = inside(deck, "deck.json")
+  for (const [to, content] of [...extra, [page, html]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true })
-    fs.writeFileSync(to, f.content)
+    fs.writeFileSync(to, content)
   }
-  fs.writeFileSync(path.join(dir, "cp", `${id}.html`), html)
   const cp = { id, file: `cp/${id}.html`, enter, hold, ...(exits && { exits }), ...(reverse === false && { reverse }), ...(notes && { notes }) }
   const at = d.checkpoints.findIndex((c) => c.id === id)
   if (at >= 0) d.checkpoints[at] = cp
@@ -156,7 +161,7 @@ server.registerTool("write", {
     if (after && k < 0) throw new InputError(`after must be an existing checkpoint id, got "${after}". Use one of: ${d.checkpoints.map((c) => c.id).join(", ") || "(none yet, leave after out)"}`)
     d.checkpoints.splice(after ? k + 1 : d.checkpoints.length, 0, cp)
   }
-  fs.writeFileSync(path.join(dir, "deck.json"), JSON.stringify(d, null, 2))
+  fs.writeFileSync(manifest, JSON.stringify(d, null, 2))
   const s = await session(deck)
   try {
     const out = await checkDeck(s, { only: s.index(id) })
@@ -184,7 +189,7 @@ server.registerTool("put", {
         throw new InputError(`deck.json must be JSON, got an error: ${e.message}. Example: {"title": "Talk", "fps": 60, "size": [1920, 1080], "checkpoints": []}`)
       }
       if (!Array.isArray(d.checkpoints)) throw new InputError(`deck.json must have a checkpoints list. Example: {"title": "Talk", "fps": 60, "size": [1920, 1080], "checkpoints": []}`)
-      for (const cp of d.checkpoints) inside(deck, String(cp?.file ?? ""))
+      for (const cp of d.checkpoints) inside(deck, String(cp?.file ?? "").replace(/^\.\//, ""))
     }
     const to = inside(deck, f.path)
     if (fs.existsSync(to) && !fs.lstatSync(to).isFile()) throw new InputError(`path must name a file, got "${f.path}", a folder of the deck. Example: {"path": "${f.path}/index.html"}`)
