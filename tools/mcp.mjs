@@ -24,6 +24,8 @@ Rules the framework enforces. check reports each break with its cause and fix:
 
 Shared files: /theme.css (the house colours as CSS variables: --background, --foreground, --muted, --muted-foreground, --border, --dim; soft white paper and warm ink, use them unless the user asks for another look), /vendor/three.min.js (ES module) and /vendor/gsap.min.js (classic script) from a checkpoint file. If content loads something async, set window.slideReady to a promise; frame 0 waits for it.
 
+A talk, unless the user asks for something else: a cover, an outline, sections that go from the overview to the details, a recap and an ending. A content page is about half text and half picture, shows its section and page number, and uses complete sentences. Do not make a deck of a few slogans.
+
 Work loop: list the decks, read the deck, write a checkpoint (the result is its check), look with render or strip, fix, repeat. render and strip accept frame numbers or the words hold, exit, loop, and hold+N.`
 
 const browser = await start()
