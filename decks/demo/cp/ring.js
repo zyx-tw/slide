@@ -11,7 +11,7 @@ export function createRing(canvas) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.setSize(1920, 1080, false)
   const scene = new THREE.Scene()
-  scene.fog = new THREE.Fog(0xf8f7f1, 8, 14.5)
+  scene.fog = new THREE.Fog(0xfdfdfc, 8, 14.5)
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 50)
   camera.position.set(0, 3.4, 10.5)
   camera.lookAt(0, -1.1, 0)
