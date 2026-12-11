@@ -11,12 +11,12 @@
   html, body { margin: 0; height: 100%; background: var(--background); overflow: hidden; }
   body { font-family: "Maple Mono NF CN", ui-monospace, monospace; color: var(--foreground); }
   /* Fixed: a 1920 px stage that is absolute widens the layout of a phone, which then shows the page small. */
-  #slide { position: fixed; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--background); overflow: hidden; }
+  #slide { position: fixed; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--background); }
   #slide iframe { position: absolute; z-index: 1; inset: 0; width: 1920px; height: 1080px; border: 0; }
   /* The pen layer lies over the checkpoint and takes every pointer: a tap or a swipe turns the
      page, and with the pen on (H) a drag draws. touch-action stops the browser from scrolling
      or zooming on a swipe. */
-  #pen { position: absolute; inset: 0; z-index: 3; touch-action: none; }
+  #pen { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 3; touch-action: none; }
   #pen.on { cursor: crosshair; }
   /* Full screen: the mouse is a highlighter, and the cursor shows its tip. */
   body.present #pen { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='12' fill='rgba(255,221,51,0.55)' stroke='rgba(120,100,0,0.6)' stroke-width='1.5'/%3E%3C/svg%3E") 16 16, crosshair; }
@@ -59,9 +59,32 @@ if (q.has("speaker")) {
   channel.postMessage({ hello: true })
 } else {
   const manual = q.has("manual")
+  // The window around the 16:9 stage, in stage pixels on each side. A checkpoint gets it as
+  // --slide-edge-x and --slide-edge-y: its frame grows to the window and its page moves back by
+  // the same amount, so a page that ignores them looks the same, and a page can put a header or
+  // a footer on the edge of the window.
+  let edge = [0, 0]
+  const extend = (frame) => {
+    const [x, y] = edge
+    Object.assign(frame.style, { left: `${-x}px`, top: `${-y}px`, width: `${W + 2 * x}px`, height: `${H + 2 * y}px` })
+    const root = frame.contentDocument?.documentElement
+    if (!root) return
+    root.style.translate = x || y ? `${x}px ${y}px` : ""
+    root.style.setProperty("--slide-edge-x", `${x}px`)
+    root.style.setProperty("--slide-edge-y", `${y}px`)
+  }
   const fit = () => {
     const k = Math.min(innerWidth / W, innerHeight / H)
     el.style.transform = `scale(${k}) translate(-50%, -50%)`
+    edge = [Math.max(0, Math.floor((innerWidth / k - W) / 2)), Math.max(0, Math.floor((innerHeight / k - H) / 2))]
+    for (const frame of el.querySelectorAll("iframe")) extend(frame)
+    // The pen covers the whole window too, so a tap or a stroke works on the edges.
+    const [x, y] = edge
+    if (pen.width !== W + 2 * x || pen.height !== H + 2 * y) {
+      Object.assign(pen.style, { left: `${-x}px`, top: `${-y}px`, width: `${W + 2 * x}px`, height: `${H + 2 * y}px` })
+      pen.width = W + 2 * x
+      pen.height = H + 2 * y
+    }
   }
   addEventListener("resize", fit)
   fit()
@@ -88,6 +111,7 @@ if (q.has("speaker")) {
     let s
     try {
       await within(loaded, "did not load")
+      extend(frame)
       s = frame.contentWindow.__slide
       await within(s.ready(), "was not ready")
     } catch (e) {
@@ -272,7 +296,7 @@ if (q.has("speaker")) {
   const HOLD = 2000, FADE = 1000
   let strokes = [], drawing = null, fading = false
   const render = (now = performance.now()) => {
-    ink.clearRect(0, 0, W, H)
+    ink.clearRect(0, 0, pen.width, pen.height)
     ink.lineWidth = 28
     ink.lineCap = ink.lineJoin = "round"
     strokes = strokes.filter((k) => !k.end || now - k.end < HOLD + FADE)
@@ -290,7 +314,7 @@ if (q.has("speaker")) {
   const wipe = () => ((strokes = []), (drawing = null), render())
   const at = (e) => {
     const r = pen.getBoundingClientRect()
-    return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]
+    return [((e.clientX - r.left) * pen.width) / r.width, ((e.clientY - r.top) * pen.height) / r.height]
   }
   // In full screen, the mouse is a highlighter: a drag draws, and the stroke fades out.
   const present = () => !!(document.fullscreenElement || document.webkitFullscreenElement)
