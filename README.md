@@ -62,6 +62,8 @@ Make a deck: put `<name>/deck.json` and its checkpoint files in the deck directo
 
 `enter` is the length of the entry in frames. `hold` is the length of the loop. `exits` are the loop frames where "next" may leave.
 
+A window that is not 16:9 shows more than the 1920x1080 stage. The player grows each checkpoint to the window, moves its page back to the centre, and sets `--slide-edge-x` and `--slide-edge-y` on its root: the extra width and height on each side, in stage pixels. A page that ignores them looks the same. A header or a footer that should keep its distance to the window edge uses `top: calc(56px - var(--slide-edge-y, 0px))`.
+
 Look at a deck without a screen:
 
 ```sh
