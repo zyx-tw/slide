@@ -36,13 +36,16 @@ node server.mjs
 
 播放器按键：
 
-| 按键 | 动作 |
+| 按键或触控 | 动作 |
 |-----|------|
 | 右、空白 | 下一个 checkpoint，在循环的下一个出口格离开 |
 | 左 | 上一个 checkpoint，进场倒着播 |
 | F | 全屏幕 |
 | H | 画笔 |
 | S | 讲者窗口，显示讲稿 |
+| 点右半边、往左滑 | 下一个 checkpoint，同右键 |
+| 点左半边、往右滑 | 上一个 checkpoint，同左键 |
+| 全屏幕时拖动鼠标 | 荧光笔：笔迹 3 秒后淡出；单纯点一下照样翻页 |
 
 做一份 deck：把 `<name>/deck.json` 和它的 checkpoint 文件放进 deck 目录（`SLIDE_DECKS`，默认 `decks/`）。`/` 的列表会列出它，`/<name>` 播放它。在运行中的服务上，agent 用 MCP 写 deck，写完马上能播，不用 build。
 

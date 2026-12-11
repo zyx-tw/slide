@@ -36,13 +36,16 @@ Open http://localhost:8080, pick a deck and press the right arrow.
 
 Keys in the player:
 
-| Key | Does |
+| Key or touch | Does |
 |-----|------|
 | Right, Space | Next checkpoint, at the next exit frame of the loop |
 | Left | Previous checkpoint, with the entry in reverse |
 | F | Full screen |
 | H | Pen |
 | S | Speaker window with the notes |
+| Tap on the right half, swipe left | Next checkpoint, as Right |
+| Tap on the left half, swipe right | Previous checkpoint, as Left |
+| Drag the mouse in full screen | Highlighter: the stroke fades out after 3 s; a click still turns the page |
 
 Make a deck: put `<name>/deck.json` and its checkpoint files in the deck directory (`SLIDE_DECKS`, `decks/` by default). The menu at `/` lists it and `/<name>` plays it. On a running service, an agent writes decks over MCP and they play at once, with no build.
 

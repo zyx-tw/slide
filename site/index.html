@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Slide</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://ui.zyx.tw/fonts/maple-mono-nf-cn.css">
@@ -10,12 +10,17 @@
 <style>
   html, body { margin: 0; height: 100%; background: var(--background); overflow: hidden; }
   body { font-family: "Maple Mono NF CN", ui-monospace, monospace; color: var(--foreground); }
-  #slide { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--background); overflow: hidden; }
+  /* Fixed: a 1920 px stage that is absolute widens the layout of a phone, which then shows the page small. */
+  #slide { position: fixed; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--background); overflow: hidden; }
   #slide iframe { position: absolute; z-index: 1; inset: 0; width: 1920px; height: 1080px; border: 0; }
-  #pen { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
-  #pen.on { pointer-events: auto; cursor: crosshair; }
-  /* Idle: the pen layer takes the pointer so the checkpoint below cannot show a cursor. */
-  body.idle, body.idle #pen { cursor: none; pointer-events: auto; }
+  /* The pen layer lies over the checkpoint and takes every pointer: a tap or a swipe turns the
+     page, and with the pen on (H) a drag draws. touch-action stops the browser from scrolling
+     or zooming on a swipe. */
+  #pen { position: absolute; inset: 0; z-index: 3; touch-action: none; }
+  #pen.on { cursor: crosshair; }
+  /* Full screen: the mouse is a highlighter, and the cursor shows its tip. */
+  body.present #pen { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='12' fill='rgba(255,221,51,0.55)' stroke='rgba(120,100,0,0.6)' stroke-width='1.5'/%3E%3C/svg%3E") 16 16, crosshair; }
+  body.idle, body.idle #pen { cursor: none; }
   #speaker { display: none; box-sizing: border-box; height: 100%; padding: 48px; background: var(--background); }
   #speaker h1 { margin: 0 0 24px; font-size: 24px; font-weight: 500; }
   #speaker p { margin: 0 0 24px; font-size: 24px; line-height: 40px; white-space: pre-wrap; }
@@ -262,24 +267,70 @@ if (q.has("speaker")) {
 
   // Pen: drawn above the checkpoint, never inside it. Wiped on every page change.
   const ink = pen.getContext("2d")
-  const wipe = () => ink.clearRect(0, 0, W, H)
+  // Strokes: kept as points and drawn again on each change, so a stroke has one even shade and
+  // can fade. A stroke of the H pen stays; a stroke of the highlighter fades after it ends.
+  const HOLD = 2000, FADE = 1000
+  let strokes = [], drawing = null, fading = false
+  const render = (now = performance.now()) => {
+    ink.clearRect(0, 0, W, H)
+    ink.lineWidth = 28
+    ink.lineCap = ink.lineJoin = "round"
+    strokes = strokes.filter((k) => !k.end || now - k.end < HOLD + FADE)
+    for (const k of strokes) {
+      const a = k.end ? Math.min(1, 1 - (now - k.end - HOLD) / FADE) : 1
+      ink.strokeStyle = `rgba(255, 221, 51, ${(0.55 * a).toFixed(3)})`
+      ink.beginPath()
+      ink.moveTo(...k.pts[0])
+      for (const pt of k.pts.slice(1)) ink.lineTo(...pt)
+      ink.stroke()
+    }
+    fading = strokes.some((k) => k.end)
+    if (fading) requestAnimationFrame(render)
+  }
+  const wipe = () => ((strokes = []), (drawing = null), render())
   const at = (e) => {
     const r = pen.getBoundingClientRect()
     return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]
   }
+  // In full screen, the mouse is a highlighter: a drag draws, and the stroke fades out.
+  const present = () => !!(document.fullscreenElement || document.webkitFullscreenElement)
+  const sync = () => document.body.classList.toggle("present", present())
+  addEventListener("fullscreenchange", sync)
+  addEventListener("webkitfullscreenchange", sync)
+  // A pointer that does not draw turns the page: a tap on the right half or a swipe to the left
+  // goes to the next checkpoint, a tap on the left half or a swipe to the right goes back.
+  let touch = null
   pen.addEventListener("pointerdown", (e) => {
+    if (e.button > 0) return
     pen.setPointerCapture(e.pointerId)
-    ink.strokeStyle = "rgba(255, 221, 51, 0.55)"
-    ink.lineWidth = 28
-    ink.lineCap = ink.lineJoin = "round"
-    ink.beginPath()
-    ink.moveTo(...at(e))
+    const pt = at(e)
+    if (pen.classList.contains("on")) return void strokes.push((drawing = { pts: [pt], end: 0 }))
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, pt, mark: present() && e.pointerType === "mouse" }
   })
   pen.addEventListener("pointermove", (e) => {
     if (!e.buttons) return
-    ink.lineTo(...at(e))
-    ink.stroke()
+    if (touch?.mark && !drawing && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) >= 16) {
+      // The drag of a highlighter starts where the button went down.
+      strokes.push((drawing = { pts: [touch.pt], end: 0, fade: true }))
+      touch = null
+    }
+    if (!drawing) return
+    drawing.pts.push(at(e))
+    if (!fading) render()
   })
+  pen.addEventListener("pointerup", (e) => {
+    if (drawing) {
+      if (drawing.fade) drawing.end = performance.now()
+      drawing = null
+      return render()
+    }
+    if (!touch || touch.id !== e.pointerId) return
+    const dx = e.clientX - touch.x, dy = e.clientY - touch.y
+    touch = null
+    if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? next() : prev()
+    else if (Math.hypot(dx, dy) < 16) e.clientX >= innerWidth / 2 ? next() : prev()
+  })
+  pen.addEventListener("pointercancel", () => ((touch = null), (drawing = null)))
 
   const full = () => {
     const d = document, root = d.documentElement
