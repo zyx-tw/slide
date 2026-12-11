@@ -74,6 +74,7 @@ if (q.has("speaker")) {
     const html = await (await fetch(url, manual ? { cache: "no-store" } : {})).text()
     const inject = `<base href="${url.href}"><script src="${new URL("shim.js", base).href}"></scr` + `ipt>`
     const frame = document.createElement("iframe")
+    frame.style.visibility = "hidden"
     frame.srcdoc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + inject) : inject + html
     const loaded = new Promise((r) => (frame.onload = r))
     el.prepend(frame)
@@ -109,9 +110,11 @@ if (q.has("speaker")) {
     m.f = f
     m.s.tick(f)
   }
+  // Only the playing checkpoint is visible. A neighbour under it can still leak into the
+  // picture: software rendering sometimes draws its stale tiles over the frame above.
   const show = (m) => {
-    for (const x of [prv, nxt]) if (x) x.frame.style.zIndex = 1
-    m.frame.style.zIndex = 2
+    for (const x of [prv, nxt]) if (x) Object.assign(x.frame.style, { zIndex: 1, visibility: "hidden" })
+    Object.assign(m.frame.style, { zIndex: 2, visibility: "" })
   }
   const exitsOf = (cp) => cp.exits ?? [0]
   const landing = (cp) => cp.enter + exitsOf(cp)[0]
@@ -145,7 +148,7 @@ if (q.has("speaker")) {
   }
   // A checkpoint that left the neighbourhood goes under the others and is freed at the next hold.
   const hide = (m) => {
-    m.frame.style.zIndex = 0
+    Object.assign(m.frame.style, { zIndex: 0, visibility: "hidden" })
     trash.push(m)
   }
   const swapNext = (f) => {
