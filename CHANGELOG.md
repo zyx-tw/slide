@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/zyx-tw/slide/compare/v0.1.0...v0.2.0) (2026-12-11)
+
+
+### Features
+
+* **player:** pass the window edges to checkpoints ([#18](https://github.com/zyx-tw/slide/issues/18)) ([e62702a](https://github.com/zyx-tw/slide/commit/e62702af1ea7652b8760754282b6fcc3a17fd83c))
+* **player:** turn pages by touch, highlighter in full screen, fit a phone in portrait ([#17](https://github.com/zyx-tw/slide/issues/17)) ([a16853b](https://github.com/zyx-tw/slide/commit/a16853bc6534f4d7eceb8b30639cdd9674fb95da))
+
+
+### Bug fixes
+
+* **player:** hide neighbour checkpoints under the playing one ([#15](https://github.com/zyx-tw/slide/issues/15)) ([2df9c9b](https://github.com/zyx-tw/slide/commit/2df9c9b4e3f494d0d84398bb7bce290df5cf8f88))
+
 ## [0.1.0](https://github.com/zyx-tw/slide/compare/v0.1.0...v0.1.0) (2026-12-10)
 
 
