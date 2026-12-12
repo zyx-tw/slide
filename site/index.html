@@ -73,18 +73,7 @@ if (q.has("speaker")) {
     root.style.setProperty("--slide-edge-x", `${x}px`)
     root.style.setProperty("--slide-edge-y", `${y}px`)
   }
-  // A phone draws each layer at its own pixel density before the transform shrinks it: a stage
-  // of 1920 px at density 3 costs 9 times the pixels of the stage itself, and a deck with a few
-  // full-stage layers gets the tab killed for memory. A layout viewport as wide as the stage lets
-  // the browser shrink the page instead, so layers are drawn at the size shown. Desktop browsers
-  // ignore the tag, so they keep the transform alone.
-  const viewport = document.querySelector('meta[name="viewport"]')
-  const widen = () => {
-    const content = `width=${Math.max(W, Math.ceil((H * innerWidth) / innerHeight))}, viewport-fit=cover`
-    if (viewport.content !== content) viewport.content = content
-  }
   const fit = () => {
-    widen()
     const k = Math.min(innerWidth / W, innerHeight / H)
     el.style.transform = `scale(${k}) translate(-50%, -50%)`
     edge = [Math.max(0, Math.floor((innerWidth / k - W) / 2)), Math.max(0, Math.floor((innerHeight / k - H) / 2))]
