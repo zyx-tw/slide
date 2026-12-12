@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/zyx-tw/slide/compare/v0.2.0...v0.2.1) (2026-12-12)
+
+
+### Bug fixes
+
+* **player:** draw phone layers at the size shown, keep the page in the URL ([#20](https://github.com/zyx-tw/slide/issues/20)) ([77380af](https://github.com/zyx-tw/slide/commit/77380af05f80d233102aca79e4b56867e5b22407)), closes [#19](https://github.com/zyx-tw/slide/issues/19)
+* **player:** shrink the page on a phone so layers are drawn at the size shown ([#23](https://github.com/zyx-tw/slide/issues/23)) ([5fa42ab](https://github.com/zyx-tw/slide/commit/5fa42ab1b182a3ef87aa898bd04175d979562ddb)), closes [#19](https://github.com/zyx-tw/slide/issues/19)
+* **player:** take back the wide phone viewport ([#22](https://github.com/zyx-tw/slide/issues/22)) ([d09d81b](https://github.com/zyx-tw/slide/commit/d09d81be13bd55ed4db3c3c3a3aa693faec24267)), closes [#19](https://github.com/zyx-tw/slide/issues/19)
+
 ## [0.2.0](https://github.com/zyx-tw/slide/compare/v0.1.0...v0.2.0) (2026-12-11)
 
 
