@@ -73,10 +73,28 @@ if (q.has("speaker")) {
     root.style.setProperty("--slide-edge-x", `${x}px`)
     root.style.setProperty("--slide-edge-y", `${y}px`)
   }
+  // A phone draws each layer at its own pixel density before scale() shrinks it: a stage of
+  // 1920 px at density 3 costs 9 times the pixels of the stage, and the tab runs out of memory.
+  // On a touch screen the layout viewport is as wide as the stage, so the browser shrinks the
+  // page and draws the layers at the size shown. iOS Safari stops at a page scale of 0.25 unless
+  // minimum-scale goes lower, and then reports the window in layout pixels, which fit() reads.
+  // A desktop keeps the viewport of the device and scale() alone.
+  const phone = matchMedia("(pointer: coarse)").matches
+  const viewport = document.querySelector('meta[name="viewport"]')
   const fit = () => {
-    const k = Math.min(innerWidth / W, innerHeight / H)
+    if (phone) {
+      // The visual viewport keeps the shape of the screen, and its width times its scale is the
+      // width of the screen in CSS pixels, at any zoom.
+      const v = visualViewport
+      const width = Math.max(W, Math.ceil((H * v.width) / v.height))
+      const scale = ((v.width * v.scale) / width).toFixed(3)
+      const content = `width=${width}, initial-scale=${scale}, minimum-scale=0.1, viewport-fit=cover`
+      if (viewport.content !== content) viewport.content = content
+    }
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
+    const k = Math.min(vw / W, vh / H)
     el.style.transform = `scale(${k}) translate(-50%, -50%)`
-    edge = [Math.max(0, Math.floor((innerWidth / k - W) / 2)), Math.max(0, Math.floor((innerHeight / k - H) / 2))]
+    edge = [Math.max(0, Math.floor((vw / k - W) / 2)), Math.max(0, Math.floor((vh / k - H) / 2))]
     for (const frame of el.querySelectorAll("iframe")) extend(frame)
     // The pen covers the whole window too, so a tap or a stroke works on the edges.
     const [x, y] = edge
@@ -87,6 +105,7 @@ if (q.has("speaker")) {
     }
   }
   addEventListener("resize", fit)
+  visualViewport.addEventListener("resize", fit)
   fit()
 
   // cur plays. nxt waits on frame 0. prv waits on its exit frame, ready for a reverse.
@@ -362,7 +381,7 @@ if (q.has("speaker")) {
     const dx = e.clientX - touch.x, dy = e.clientY - touch.y
     touch = null
     if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? next() : prev()
-    else if (Math.hypot(dx, dy) < 16) e.clientX >= innerWidth / 2 ? next() : prev()
+    else if (Math.hypot(dx, dy) < 16) e.clientX >= document.documentElement.clientWidth / 2 ? next() : prev()
   })
   pen.addEventListener("pointercancel", () => ((touch = null), (drawing = null)))
 
