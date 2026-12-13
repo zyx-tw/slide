@@ -40,12 +40,13 @@ Keys in the player:
 |-----|------|
 | Right, Space | Next checkpoint, at the next exit frame of the loop |
 | Left | Previous checkpoint, with the entry in reverse |
-| F | Full screen |
+| F | Presenter mode: the first press opens the presenter view, the next press (in the slide window) goes full screen |
 | H | Pen |
-| S | Speaker window with the notes |
 | Tap on the right half, swipe left | Next checkpoint, as Right |
 | Tap on the left half, swipe right | Previous checkpoint, as Left |
-| Drag the mouse in full screen | Highlighter: the stroke fades out after 3 s; a click still turns the page |
+| Drag the mouse in full screen or on the small slide | Highlighter: the stroke fades out after 3 s; a click still turns the page |
+
+Presenter mode is 2 windows. The slide window is what the audience sees: share it, or put it on the projector. The presenter view shows the same slide small, live, with its notes on the right, the page number and the time since the first page turn. Keys and clicks in the presenter view turn the page, and the mouse over the small slide is a laser dot on both slides. Opening a window uses up the key press, and Chrome leaves full screen when a page opens a window on the same display, so full screen takes a second F in the slide window; the presenter view says so until it is done. While the presenter view is open, it runs the clock, and a click in the slide window only brings that window to the front.
 
 Make a deck: put `<name>/deck.json` and its checkpoint files in the deck directory (`SLIDE_DECKS`, `decks/` by default). The menu at `/` lists it and `/<name>` plays it. On a running service, an agent writes decks over MCP and they play at once, with no build.
 
