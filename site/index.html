@@ -21,18 +21,25 @@
   /* Full screen: the mouse is a highlighter, and the cursor shows its tip. */
   body.present #pen { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='12' fill='rgba(255,221,51,0.55)' stroke='rgba(120,100,0,0.6)' stroke-width='1.5'/%3E%3C/svg%3E") 16 16, crosshair; }
   body.idle, body.idle #pen { cursor: none; }
-  /* A long note scrolls inside the speaker window; html and body never scroll. */
-  #speaker { display: none; box-sizing: border-box; height: 100%; padding: 48px; overflow-y: auto; background: var(--background); }
-  #speaker h1 { margin: 0 0 24px; font-size: 24px; font-weight: 500; }
-  #speaker p { margin: 0 0 24px; font-size: 24px; line-height: 40px; white-space: pre-wrap; }
-  #speaker .quiet { color: var(--muted-foreground); font-size: 16px; }
-  .speaker #slide { display: none; }
-  .speaker #speaker { display: block; }
+  /* The laser: a red dot the presenter moves over the small slide, shown on both slides. */
+  #laser { position: absolute; z-index: 4; display: none; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: rgb(255, 40, 40); box-shadow: 0 0 18px 8px rgba(255, 40, 40, 0.45); pointer-events: none; }
+  #say { position: fixed; z-index: 9; left: 50%; bottom: 24px; translate: -50% 0; display: none; padding: 12px 20px; border-radius: 8px; background: var(--foreground); color: var(--background); font-size: 20px; }
+  /* Presenter view (?speaker): the small slide on the left, the notes on the right. */
+  #bar, #pane, #notes { display: none; }
+  body.speaker { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); grid-template-rows: auto minmax(0, 1fr); }
+  .speaker #bar { grid-column: 1 / -1; display: flex; gap: 32px; align-items: baseline; padding: 14px 24px; font-size: 20px; color: var(--muted-foreground); }
+  .speaker #sp-hint { color: var(--foreground); }
+  .speaker #pane { display: block; margin: 0 24px 24px; }
+  .speaker #notes { display: block; overflow-y: auto; padding: 0 32px 32px; border-left: 1px solid var(--border); font-size: 26px; line-height: 1.65; white-space: pre-wrap; }
+  .speaker #pen { box-shadow: 0 0 0 4px var(--border); cursor: none; }
 </style>
 </head>
 <body>
-<div id="slide"><canvas id="pen" width="1920" height="1080"></canvas></div>
-<div id="speaker"><h1 id="sp-title"></h1><p id="sp-notes"></p><p class="quiet" id="sp-state"></p></div>
+<div id="bar"><span id="sp-page"></span><span id="sp-time"></span><span id="sp-hint"></span></div>
+<div id="pane"></div>
+<div id="notes"></div>
+<div id="slide"><canvas id="pen" width="1920" height="1080"></canvas><div id="laser"></div></div>
+<div id="say"></div>
 <script type="module">
 const FPS = 60, W = 1920, H = 1080
 const q = new URLSearchParams(location.search)
@@ -42,420 +49,594 @@ const deckName = location.pathname.split("/").filter(Boolean)[0] || "demo"
 const deckUrl = new URL(`decks/${deckName}/deck.json`, base)
 const deck = await (await fetch(deckUrl, { cache: "no-store" })).json()
 const cps = deck.checkpoints
-const channel = new BroadcastChannel("slide")
 const el = document.getElementById("slide")
 const pen = document.getElementById("pen")
+const laser = document.getElementById("laser")
+const manual = q.has("manual")
+// Presenter mode is 2 windows of one deck: the slide window (the audience sees it) and the
+// presenter view (?speaker: a small copy of the slide and the notes). One window owns the clock
+// and sends every frame; the other shows that frame and never runs its own clock. The presenter
+// view owns the clock while it is open, because the speaker keeps it in front: a browser slows
+// or stops the clock of a window it hides. Without a presenter view the slide window owns it.
+const speaker = q.has("speaker")
+const channel = new BroadcastChannel(`slide:${deckName}`)
+const send = (m) => channel.postMessage(m)
+let heard = -1e9 // when the slide window last heard the presenter view
+let leads = !speaker // the presenter view takes the clock once it shows the frame of the slide window
+const leading = () => (speaker ? leads : performance.now() - heard > 2500)
 
-if (q.has("speaker")) {
-  // Speaker window: notes and state only. It sends keys to the slide window.
-  document.body.classList.add("speaker")
-  channel.onmessage = ({ data: s }) => {
-    if (!s.state) return
-    const cp = cps[s.state.cp]
-    document.getElementById("sp-title").textContent = `${s.state.cp + 1} / ${cps.length}`
-    const notes = document.getElementById("sp-notes")
-    if (notes.dataset.cp !== String(s.state.cp)) document.getElementById("speaker").scrollTop = 0
-    notes.dataset.cp = s.state.cp
-    notes.textContent = cp.notes || ""
-    document.getElementById("sp-state").textContent = s.state.pending ? `${s.state.countdown} 格後換頁` : ""
+// The window around the 16:9 stage, in stage pixels on each side. A checkpoint gets it as
+// --slide-edge-x and --slide-edge-y: its frame grows to the window and its page moves back by
+// the same amount, so a page that ignores them looks the same, and a page can put a header or
+// a footer on the edge of the window. The presenter view copies the edge of the slide window,
+// so its small slide is the picture the audience sees.
+let edge = [0, 0]
+const extend = (frame) => {
+  const [x, y] = edge
+  Object.assign(frame.style, { left: `${-x}px`, top: `${-y}px`, width: `${W + 2 * x}px`, height: `${H + 2 * y}px` })
+  const root = frame.contentDocument?.documentElement
+  if (!root) return
+  root.style.translate = x || y ? `${x}px ${y}px` : ""
+  root.style.setProperty("--slide-edge-x", `${x}px`)
+  root.style.setProperty("--slide-edge-y", `${y}px`)
+}
+// A phone draws each layer at its own pixel density before scale() shrinks it: a stage of
+// 1920 px at density 3 costs 9 times the pixels of the stage, and the tab runs out of memory.
+// On a touch screen the layout viewport is as wide as the stage, so the browser shrinks the
+// page and draws the layers at the size shown. iOS Safari stops at a page scale of 0.25 unless
+// minimum-scale goes lower, and then reports the window in layout pixels, which fit() reads.
+// A desktop keeps the viewport of the device and scale() alone.
+const phone = matchMedia("(pointer: coarse)").matches
+const viewport = document.querySelector('meta[name="viewport"]')
+const pane = document.getElementById("pane")
+const fit = () => {
+  if (phone) {
+    // The visual viewport keeps the shape of the screen, and its width times its scale is the
+    // width of the screen in CSS pixels, at any zoom.
+    const v = visualViewport
+    const width = Math.max(W, Math.ceil((H * v.width) / v.height))
+    const scale = ((v.width * v.scale) / width).toFixed(3)
+    const content = `width=${width}, initial-scale=${scale}, minimum-scale=0.1, viewport-fit=cover`
+    if (viewport.content !== content) viewport.content = content
   }
-  addEventListener("keydown", (e) => channel.postMessage({ key: e.key }))
-  channel.postMessage({ hello: true })
-} else {
-  const manual = q.has("manual")
-  // The window around the 16:9 stage, in stage pixels on each side. A checkpoint gets it as
-  // --slide-edge-x and --slide-edge-y: its frame grows to the window and its page moves back by
-  // the same amount, so a page that ignores them looks the same, and a page can put a header or
-  // a footer on the edge of the window.
-  let edge = [0, 0]
-  const extend = (frame) => {
-    const [x, y] = edge
-    Object.assign(frame.style, { left: `${-x}px`, top: `${-y}px`, width: `${W + 2 * x}px`, height: `${H + 2 * y}px` })
-    const root = frame.contentDocument?.documentElement
-    if (!root) return
-    root.style.translate = x || y ? `${x}px ${y}px` : ""
-    root.style.setProperty("--slide-edge-x", `${x}px`)
-    root.style.setProperty("--slide-edge-y", `${y}px`)
-  }
-  // A phone draws each layer at its own pixel density before scale() shrinks it: a stage of
-  // 1920 px at density 3 costs 9 times the pixels of the stage, and the tab runs out of memory.
-  // On a touch screen the layout viewport is as wide as the stage, so the browser shrinks the
-  // page and draws the layers at the size shown. iOS Safari stops at a page scale of 0.25 unless
-  // minimum-scale goes lower, and then reports the window in layout pixels, which fit() reads.
-  // A desktop keeps the viewport of the device and scale() alone.
-  const phone = matchMedia("(pointer: coarse)").matches
-  const viewport = document.querySelector('meta[name="viewport"]')
-  const fit = () => {
-    if (phone) {
-      // The visual viewport keeps the shape of the screen, and its width times its scale is the
-      // width of the screen in CSS pixels, at any zoom.
-      const v = visualViewport
-      const width = Math.max(W, Math.ceil((H * v.width) / v.height))
-      const scale = ((v.width * v.scale) / width).toFixed(3)
-      const content = `width=${width}, initial-scale=${scale}, minimum-scale=0.1, viewport-fit=cover`
-      if (viewport.content !== content) viewport.content = content
-    }
+  if (speaker) {
+    // The small slide fills its pane: the stage and the edge of the slide window.
+    const r = pane.getBoundingClientRect(), [x, y] = edge
+    const k = Math.min(r.width / (W + 2 * x), r.height / (H + 2 * y))
+    Object.assign(el.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px`, transform: `scale(${k}) translate(-50%, -50%)` })
+  } else {
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
     const k = Math.min(vw / W, vh / H)
     el.style.transform = `scale(${k}) translate(-50%, -50%)`
     edge = [Math.max(0, Math.floor((vw / k - W) / 2)), Math.max(0, Math.floor((vh / k - H) / 2))]
-    for (const frame of el.querySelectorAll("iframe")) extend(frame)
-    // The pen covers the whole window too, so a tap or a stroke works on the edges.
-    const [x, y] = edge
-    if (pen.width !== W + 2 * x || pen.height !== H + 2 * y) {
-      Object.assign(pen.style, { left: `${-x}px`, top: `${-y}px`, width: `${W + 2 * x}px`, height: `${H + 2 * y}px` })
-      pen.width = W + 2 * x
-      pen.height = H + 2 * y
-    }
   }
-  addEventListener("resize", fit)
-  visualViewport.addEventListener("resize", fit)
-  fit()
-
-  // cur plays. nxt waits on frame 0. prv waits on its exit frame, ready for a reverse.
-  let cur = null, nxt = null, prv = null
-  let pending = false, mode = "play", playing = !manual, busy = 0, token = 0, lastSwap = null, pressed = 0
-  const perf = { dts: [], mounts: [], keys: [] }
-
-  // Every mount starts from zero: a new iframe, the shim first, then frame 0.
-  async function mount(i) {
-    const t0 = performance.now()
-    const cp = cps[i]
-    const url = new URL(cp.file, deckUrl)
-    const html = await (await fetch(url, manual ? { cache: "no-store" } : {})).text()
-    const inject = `<base href="${url.href}"><script src="${new URL("shim.js", base).href}"></scr` + `ipt>`
-    const frame = document.createElement("iframe")
-    frame.style.visibility = "hidden"
-    frame.srcdoc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + inject) : inject + html
-    const loaded = new Promise((r) => (frame.onload = r))
-    el.prepend(frame)
-    // A checkpoint that never finishes loading is an error, not a silent wait.
-    const within = (p, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`Checkpoint "${cp.id}" ${what} for 20 s. Check its scripts, fonts and window.slideReady.`)), 20000))])
-    let s
-    try {
-      await within(loaded, "did not load")
-      extend(frame)
-      s = frame.contentWindow.__slide
-      await within(s.ready(), "was not ready")
-    } catch (e) {
-      frame.remove()
-      throw e
-    }
-    s.tick(0)
-    perf.mounts.push({ id: cp.id, ms: Math.round(performance.now() - t0) })
-    return { i, cp, frame, s, f: 0 }
+  for (const frame of el.querySelectorAll("iframe")) extend(frame)
+  // The pen covers the whole window too, so a tap or a stroke works on the edges.
+  const [x, y] = edge
+  if (pen.width !== W + 2 * x || pen.height !== H + 2 * y) {
+    Object.assign(pen.style, { left: `${-x}px`, top: `${-y}px`, width: `${W + 2 * x}px`, height: `${H + 2 * y}px` })
+    pen.width = W + 2 * x
+    pen.height = H + 2 * y
+    render()
   }
-  // Leaving frees the GPU at once: browsers keep only a few WebGL contexts alive.
-  const unmount = (m) => {
-    if (!m) return
-    try {
-      for (const c of m.frame.contentDocument.querySelectorAll("canvas")) {
-        // Asking for a second kind fires a creation error on the canvas, so stop at the first hit.
-        const gl = c.getContext("webgl2") || c.getContext("webgl")
-        gl?.getExtension("WEBGL_lose_context")?.loseContext()
-        c.width = c.height = 0
-      }
-    } catch {}
-    m.frame.remove()
-  }
-  const tickTo = (m, f) => {
-    m.f = f
-    m.s.tick(f)
-  }
-  // Only the playing checkpoint is visible. A neighbour under it can still leak into the
-  // picture: software rendering sometimes draws its stale tiles over the frame above.
-  const show = (m) => {
-    for (const x of [prv, nxt]) if (x) Object.assign(x.frame.style, { zIndex: 1, visibility: "hidden" })
-    Object.assign(m.frame.style, { zIndex: 2, visibility: "" })
-  }
-  // The address keeps the page (#N, from 1), so a reload or a shared link opens the same page.
-  // Safari throws after about 100 calls in 30 s; a page turn must not fail on that.
-  const remember = (i) => {
-    try {
-      if (location.hash !== `#${i + 1}`) history.replaceState(history.state, "", `#${i + 1}`)
-    } catch {}
-  }
-  const exitsOf = (cp) => cp.exits ?? [0]
-  const landing = (cp) => cp.enter + exitsOf(cp)[0]
-  const canReverse = (cp) => cp.reverse !== false
-  const loopOf = (m, f = m.f) => (f - m.cp.enter) % m.cp.hold
-  const isExit = (m, f = m.f) => f >= m.cp.enter && exitsOf(m.cp).includes(loopOf(m, f))
-  const stale = (mine, c) => mine !== token || cur !== c
-
-  // Fill the neighbours while the hold loops, never during an entry. Old checkpoints are freed here too.
-  const trash = []
-  async function prepare() {
-    const mine = token, c = cur
-    while (trash.length) unmount(trash.pop())
-    if (!nxt && c.i + 1 < cps.length) {
-      const m = await mount(c.i + 1)
-      if (stale(mine, c) || nxt) unmount(m)
-      else nxt = m
-    }
-    if (!prv && c.i > 0 && canReverse(c.cp)) {
-      const m = await mount(c.i - 1)
-      const to = landing(m.cp)
-      for (let k = 1; k <= to; k++) {
-        m.s.tick(k)
-        if (!manual && k % 10 === 0) await new Promise((r) => setTimeout(r))
-        if (stale(mine, c)) return unmount(m)
-      }
-      m.f = to
-      if (stale(mine, c) || prv) unmount(m)
-      else prv = m
-    }
-  }
-  // A checkpoint that left the neighbourhood goes under the others and is freed at the next hold.
-  const hide = (m) => {
-    Object.assign(m.frame.style, { zIndex: 0, visibility: "hidden" })
-    trash.push(m)
-  }
-  const swapNext = (f) => {
-    const old = cur
-    if (old.f !== f) tickTo(old, f)
-    lastSwap = { from: old.i, to: nxt.i, frame: f }
-    if (prv) hide(prv)
-    cur = nxt
-    nxt = null
-    prv = canReverse(cur.cp) ? old : (hide(old), null)
-    pending = false
-    show(cur)
-    remember(cur.i)
-    wipe()
-    done("next")
-  }
-  const swapPrev = () => {
-    const old = cur
-    lastSwap = { from: old.i, to: prv.i, frame: 0 }
-    if (nxt) hide(nxt)
-    nxt = old
-    cur = prv
-    prv = null
-    mode = "play"
-    show(cur)
-    remember(cur.i)
-    wipe()
-    done("prev")
-    prepare()
-  }
-  // One frame forward. A pending "next" leaves on an exit frame, where both pictures match.
-  const forward = () => {
-    const f = cur.f + 1
-    if (pending && nxt && isExit(cur, f)) return swapNext(f)
-    tickTo(cur, f)
-    if (f === cur.cp.enter) prepare()
-  }
-  // One frame back. Frame 0 matches the exit frame of the checkpoint before.
-  const backward = () => {
-    if (cur.f === 0) return swapPrev()
-    tickTo(cur, cur.f - 1)
-  }
-  // Fresh mount of checkpoint i, then every frame up to f. Same path for people and tools.
-  async function seek(i, f = cps[i].enter) {
-    const mine = ++token
-    busy++
-    try {
-      for (const m of [cur, nxt, prv, ...trash.splice(0)]) unmount(m)
-      cur = nxt = prv = null
-      pending = false
-      mode = "play"
-      wipe()
-      const m = await mount(i)
-      if (mine !== token) return unmount(m)
-      for (let k = 1; k <= f; k++) m.s.tick(k)
-      m.f = f
-      cur = m
-      show(cur)
-      remember(cur.i)
-      if (f >= m.cp.enter) await prepare()
-    } finally {
-      busy--
-      publish()
-    }
-  }
-  const next = () => {
-    if (!cur || busy) return
-    pressed = performance.now()
-    if (mode === "reverse") mode = "play"
-    else if (cur.f < cur.cp.enter) {
-      // Second press during an entry: go to the first hold frame.
-      for (let k = cur.f + 1; k <= cur.cp.enter; k++) cur.s.tick(k)
-      cur.f = cur.cp.enter
-      prepare()
-    } else if (cur.i + 1 < cps.length) {
-      if (nxt && isExit(cur)) swapNext(cur.f)
-      else pending = true
-    }
-    publish()
-  }
-  const prev = () => {
-    if (!cur || busy || cur.i === 0) return
-    pressed = performance.now()
-    // Second press during a reverse, or a checkpoint that cannot run backward: cut.
-    if (mode === "reverse" || !prv || !canReverse(cur.cp)) return seek(cur.i - 1).then(() => done("prev"))
-    pending = false
-    if (cur.f > cur.cp.enter) tickTo(cur, cur.cp.enter + loopOf(cur))
-    mode = "reverse"
-    publish()
-  }
-  const done = (key) => pressed && (perf.keys.push({ key, ms: Math.round(performance.now() - pressed) }), (pressed = 0))
-  let known = null
-  const state = () => {
-    // During a seek the last known state stays readable, marked busy.
-    if (!cur) return known && { ...known, busy: true }
-    const hold = cur.f >= cur.cp.enter
-    let countdown = 0
-    if (pending) while (!isExit(cur, cur.f + countdown + 1) && countdown < cur.cp.enter + cur.cp.hold) countdown++
-    return (known = { cp: cur.i, id: cur.cp.id, segment: hold ? "hold" : "enter", frame: cur.f, loop: hold ? loopOf(cur) : null, mode, pending, countdown: pending ? countdown + 1 : 0, playing, busy: false })
-  }
-  let sent = ""
-  const publish = () => {
-    const s = state()
-    if (!s) return
-    const key = `${s.cp}|${s.segment}|${s.pending}|${s.countdown}`
-    if (key === sent) return
-    sent = key
-    channel.postMessage({ state: s })
-  }
-  channel.onmessage = ({ data }) => {
-    if (data.key) key(data.key)
-    if (data.hello) (sent = ""), publish()
-  }
-
-  // Pen: drawn above the checkpoint, never inside it. Wiped on every page change.
-  const ink = pen.getContext("2d")
-  // Strokes: kept as points and drawn again on each change, so a stroke has one even shade and
-  // can fade. A stroke of the H pen stays; a stroke of the highlighter fades after it ends.
-  const HOLD = 2000, FADE = 1000
-  let strokes = [], drawing = null, fading = false
-  const render = (now = performance.now()) => {
-    ink.clearRect(0, 0, pen.width, pen.height)
-    ink.lineWidth = 28
-    ink.lineCap = ink.lineJoin = "round"
-    strokes = strokes.filter((k) => !k.end || now - k.end < HOLD + FADE)
-    for (const k of strokes) {
-      const a = k.end ? Math.min(1, 1 - (now - k.end - HOLD) / FADE) : 1
-      ink.strokeStyle = `rgba(255, 221, 51, ${(0.55 * a).toFixed(3)})`
-      ink.beginPath()
-      ink.moveTo(...k.pts[0])
-      for (const pt of k.pts.slice(1)) ink.lineTo(...pt)
-      ink.stroke()
-    }
-    fading = strokes.some((k) => k.end)
-    if (fading) requestAnimationFrame(render)
-  }
-  const wipe = () => ((strokes = []), (drawing = null), render())
-  const at = (e) => {
-    const r = pen.getBoundingClientRect()
-    return [((e.clientX - r.left) * pen.width) / r.width, ((e.clientY - r.top) * pen.height) / r.height]
-  }
-  // In full screen, the mouse is a highlighter: a drag draws, and the stroke fades out.
-  const present = () => !!(document.fullscreenElement || document.webkitFullscreenElement)
-  const sync = () => document.body.classList.toggle("present", present())
-  addEventListener("fullscreenchange", sync)
-  addEventListener("webkitfullscreenchange", sync)
-  // A pointer that does not draw turns the page: a tap on the right half or a swipe to the left
-  // goes to the next checkpoint, a tap on the left half or a swipe to the right goes back.
-  let touch = null
-  pen.addEventListener("pointerdown", (e) => {
-    if (e.button > 0) return
-    pen.setPointerCapture(e.pointerId)
-    const pt = at(e)
-    if (pen.classList.contains("on")) return void strokes.push((drawing = { pts: [pt], end: 0 }))
-    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, pt, mark: present() && e.pointerType === "mouse" }
-  })
-  pen.addEventListener("pointermove", (e) => {
-    if (!e.buttons) return
-    if (touch?.mark && !drawing && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) >= 16) {
-      // The drag of a highlighter starts where the button went down.
-      strokes.push((drawing = { pts: [touch.pt], end: 0, fade: true }))
-      touch = null
-    }
-    if (!drawing) return
-    drawing.pts.push(at(e))
-    if (!fading) render()
-  })
-  pen.addEventListener("pointerup", (e) => {
-    if (drawing) {
-      if (drawing.fade) drawing.end = performance.now()
-      drawing = null
-      return render()
-    }
-    if (!touch || touch.id !== e.pointerId) return
-    const dx = e.clientX - touch.x, dy = e.clientY - touch.y
-    touch = null
-    if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? next() : prev()
-    else if (Math.hypot(dx, dy) < 16) e.clientX >= document.documentElement.clientWidth / 2 ? next() : prev()
-  })
-  pen.addEventListener("pointercancel", () => ((touch = null), (drawing = null)))
-
-  const full = () => {
-    const d = document, root = d.documentElement
-    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d)
-    else (root.requestFullscreen || root.webkitRequestFullscreen).call(root)
-  }
-  function key(k) {
-    if (k === "ArrowRight" || k === " " || k === "PageDown") next()
-    else if (k === "ArrowLeft" || k === "PageUp") prev()
-    else if (k === "h" || k === "H") pen.classList.toggle("on")
-    else if (k === "f" || k === "F") full()
-    else if (k === "s" || k === "S") open(`${location.pathname}?speaker`, "slide-speaker", "width=720,height=480")
-  }
-  addEventListener("keydown", (e) => key(e.key))
-  // The pointer hides after 2 s without movement.
-  let idle = 0
-  const wake = () => {
-    document.body.classList.remove("idle")
-    clearTimeout(idle)
-    idle = setTimeout(() => document.body.classList.add("idle"), 2000)
-  }
-  addEventListener("pointermove", wake)
-
-  // One tick per screen refresh at 60 Hz, one per two at 120 Hz. Waiting for an exit and
-  // running backward use 3 ticks per refresh: every frame still runs, none is skipped.
-  let last = performance.now(), acc = 0
-  const loop = (t) => {
-    requestAnimationFrame(loop)
-    const dt = t - last
-    last = t
-    if (!playing || busy || !cur) return
-    perf.dts.push(dt)
-    if (perf.dts.length > 7200) perf.dts.shift()
-    const unit = Math.abs(dt - 1000 / 60) < 3 ? 1 : Math.abs(dt - 1000 / 120) < 1.5 ? 0.5 : (dt * FPS) / 1000
-    acc = Math.min(acc + unit * (mode === "reverse" || pending ? 3 : 1), 6)
-    while (acc >= 1) {
-      acc -= 1
-      if (mode === "reverse") backward()
-      else forward()
-    }
-    publish()
-  }
-
-  window.slide = {
-    deck, state, next, prev, seek, key, wake,
-    step: () => (mode === "reverse" ? backward() : forward()),
-    back: () => tickTo(cur, cur.f - 1),
-    play: () => (playing = true),
-    pause: () => (playing = false),
-    errors: () => [...(cur?.s.errors ?? [])],
-    doc: () => cur?.frame.contentDocument,
-    lastSwap: () => lastSwap,
-    nextReady: () => !!nxt || cur.i + 1 >= cps.length,
-    prevReady: () => !!prv || cur.i === 0 || !canReverse(cur.cp),
-    // Refresh intervals since the last reset, in ms. "long" counts refreshes over 1.5 times the median.
-    perf: (reset) => {
-      const d = [...perf.dts].sort((a, b) => a - b)
-      const at = (p) => +(d[Math.min(d.length - 1, Math.floor(d.length * p))] ?? 0).toFixed(2)
-      const out = { refreshes: d.length, p50: at(0.5), p95: at(0.95), max: at(1), long: d.filter((x) => x > at(0.5) * 1.5).length, mounts: [...perf.mounts], keys: [...perf.keys] }
-      if (reset) perf.dts = [], perf.mounts = [], perf.keys = []
-      return out
-    },
-  }
-  const start = Number(location.hash.slice(1)) || 1
-  await seek(Math.min(cps.length, Math.max(1, start)) - 1, start > 1 ? undefined : 0)
-  window.slide.loaded = true
-  requestAnimationFrame(loop)
+  status()
 }
+addEventListener("resize", fit)
+visualViewport.addEventListener("resize", fit)
+
+// cur plays. nxt waits on frame 0. prv waits on its exit frame, ready for a reverse.
+let cur = null, nxt = null, prv = null
+let pending = false, mode = "play", playing = !manual, busy = 0, token = 0, lastSwap = null, pressed = 0
+const perf = { dts: [], mounts: [], keys: [] }
+
+// Every mount starts from zero: a new iframe, the shim first, then frame 0.
+async function mount(i) {
+  const t0 = performance.now()
+  const cp = cps[i]
+  const url = new URL(cp.file, deckUrl)
+  const html = await (await fetch(url, manual ? { cache: "no-store" } : {})).text()
+  const inject = `<base href="${url.href}"><script src="${new URL("shim.js", base).href}"></scr` + `ipt>`
+  const frame = document.createElement("iframe")
+  frame.style.visibility = "hidden"
+  frame.srcdoc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + inject) : inject + html
+  const loaded = new Promise((r) => (frame.onload = r))
+  el.prepend(frame)
+  // A checkpoint that never finishes loading is an error, not a silent wait.
+  const within = (p, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`Checkpoint "${cp.id}" ${what} for 20 s. Check its scripts, fonts and window.slideReady.`)), 20000))])
+  let s
+  try {
+    await within(loaded, "did not load")
+    extend(frame)
+    s = frame.contentWindow.__slide
+    await within(s.ready(), "was not ready")
+  } catch (e) {
+    frame.remove()
+    throw e
+  }
+  s.tick(0)
+  perf.mounts.push({ id: cp.id, ms: Math.round(performance.now() - t0) })
+  return { i, cp, frame, s, f: 0 }
+}
+// Leaving frees the GPU at once: browsers keep only a few WebGL contexts alive.
+const unmount = (m) => {
+  if (!m) return
+  try {
+    for (const c of m.frame.contentDocument.querySelectorAll("canvas")) {
+      // Asking for a second kind fires a creation error on the canvas, so stop at the first hit.
+      const gl = c.getContext("webgl2") || c.getContext("webgl")
+      gl?.getExtension("WEBGL_lose_context")?.loseContext()
+      c.width = c.height = 0
+    }
+  } catch {}
+  m.frame.remove()
+}
+const tickTo = (m, f) => {
+  m.f = f
+  m.s.tick(f)
+}
+// Only the playing checkpoint is visible. A neighbour under it can still leak into the
+// picture: software rendering sometimes draws its stale tiles over the frame above.
+const show = (m) => {
+  for (const x of [prv, nxt]) if (x) Object.assign(x.frame.style, { zIndex: 1, visibility: "hidden" })
+  Object.assign(m.frame.style, { zIndex: 2, visibility: "" })
+  notes()
+}
+// The address keeps the page (#N, from 1), so a reload or a shared link opens the same page.
+// Safari throws after about 100 calls in 30 s; a page turn must not fail on that.
+const remember = (i) => {
+  try {
+    if (location.hash !== `#${i + 1}`) history.replaceState(history.state, "", `#${i + 1}`)
+  } catch {}
+}
+const exitsOf = (cp) => cp.exits ?? [0]
+const landing = (cp) => cp.enter + exitsOf(cp)[0]
+const canReverse = (cp) => cp.reverse !== false
+const loopOf = (m, f = m.f) => (f - m.cp.enter) % m.cp.hold
+const isExit = (m, f = m.f) => f >= m.cp.enter && exitsOf(m.cp).includes(loopOf(m, f))
+const stale = (mine, c) => mine !== token || cur !== c
+
+// Fill the neighbours while the hold loops, never during an entry. Old checkpoints are freed here too.
+const trash = []
+async function prepare() {
+  const mine = token, c = cur
+  while (trash.length) unmount(trash.pop())
+  if (!nxt && c.i + 1 < cps.length) {
+    const m = await mount(c.i + 1)
+    if (stale(mine, c) || nxt) unmount(m)
+    else nxt = m
+  }
+  if (!prv && c.i > 0 && canReverse(c.cp)) {
+    const m = await mount(c.i - 1)
+    const to = landing(m.cp)
+    for (let k = 1; k <= to; k++) {
+      m.s.tick(k)
+      // The clock yields to the screen now and then. A follower does not: its window may be
+      // hidden, where a timer waits a second or more.
+      if (!manual && leading() && k % 10 === 0) await new Promise((r) => setTimeout(r))
+      if (stale(mine, c)) return unmount(m)
+    }
+    m.f = to
+    if (stale(mine, c) || prv) unmount(m)
+    else prv = m
+  }
+}
+// A checkpoint that left the neighbourhood goes under the others and is freed at the next hold.
+const hide = (m) => {
+  Object.assign(m.frame.style, { zIndex: 0, visibility: "hidden" })
+  trash.push(m)
+}
+const swapNext = (f) => {
+  const old = cur
+  if (old.f !== f) tickTo(old, f)
+  lastSwap = { from: old.i, to: nxt.i, frame: f }
+  if (prv) hide(prv)
+  cur = nxt
+  nxt = null
+  prv = canReverse(cur.cp) ? old : (hide(old), null)
+  pending = false
+  show(cur)
+  remember(cur.i)
+  wipe()
+  done("next")
+}
+const swapPrev = () => {
+  const old = cur
+  lastSwap = { from: old.i, to: prv.i, frame: 0 }
+  if (nxt) hide(nxt)
+  nxt = old
+  cur = prv
+  prv = null
+  mode = "play"
+  show(cur)
+  remember(cur.i)
+  wipe()
+  done("prev")
+  prepare()
+}
+// One frame forward. A pending "next" leaves on an exit frame, where both pictures match.
+const forward = () => {
+  const f = cur.f + 1
+  if (pending && nxt && isExit(cur, f)) return swapNext(f)
+  tickTo(cur, f)
+  if (f === cur.cp.enter) prepare()
+}
+// One frame back. Frame 0 matches the exit frame of the checkpoint before.
+const backward = () => {
+  if (cur.f === 0) return swapPrev()
+  tickTo(cur, cur.f - 1)
+}
+// Fresh mount of checkpoint i, then every frame up to f. Same path for people and tools.
+// A follower does not wait for the neighbours: the next frame may already be waiting.
+async function seek(i, f = cps[i].enter, wait = true) {
+  const mine = ++token
+  busy++
+  try {
+    for (const m of [cur, nxt, prv, ...trash.splice(0)]) unmount(m)
+    cur = nxt = prv = null
+    pending = false
+    mode = "play"
+    wipe()
+    const m = await mount(i)
+    if (mine !== token) return unmount(m)
+    for (let k = 1; k <= f; k++) m.s.tick(k)
+    m.f = f
+    cur = m
+    show(cur)
+    remember(cur.i)
+    if (f >= m.cp.enter) wait ? await prepare() : prepare()
+  } finally {
+    busy--
+    post()
+    // Frames that came during the mount.
+    if (want && !leading()) queueMicrotask(() => want && follow(want))
+  }
+}
+const next = () => {
+  if (!cur || busy) return
+  pressed = performance.now()
+  if (mode === "reverse") mode = "play"
+  else if (cur.f < cur.cp.enter) {
+    // Second press during an entry: go to the first hold frame.
+    for (let k = cur.f + 1; k <= cur.cp.enter; k++) cur.s.tick(k)
+    cur.f = cur.cp.enter
+    prepare()
+  } else if (cur.i + 1 < cps.length) {
+    if (nxt && isExit(cur)) swapNext(cur.f)
+    else pending = true
+  }
+  post()
+}
+const prev = () => {
+  if (!cur || busy || cur.i === 0) return
+  pressed = performance.now()
+  // Second press during a reverse, or a checkpoint that cannot run backward: cut.
+  if (mode === "reverse" || !prv || !canReverse(cur.cp)) return seek(cur.i - 1).then(() => done("prev"))
+  pending = false
+  if (cur.f > cur.cp.enter) tickTo(cur, cur.cp.enter + loopOf(cur))
+  mode = "reverse"
+}
+const done = (key) => pressed && (perf.keys.push({ key, ms: Math.round(performance.now() - pressed) }), (pressed = 0))
+let known = null
+const state = () => {
+  // During a seek the last known state stays readable, marked busy.
+  if (!cur) return known && { ...known, busy: true }
+  const hold = cur.f >= cur.cp.enter
+  let countdown = 0
+  if (pending) while (!isExit(cur, cur.f + countdown + 1) && countdown < cur.cp.enter + cur.cp.hold) countdown++
+  return (known = { cp: cur.i, id: cur.cp.id, segment: hold ? "hold" : "enter", frame: cur.f, loop: hold ? loopOf(cur) : null, mode, pending, countdown: pending ? countdown + 1 : 0, playing, leading: leading(), busy: false })
+}
+
+// The clock sends each new frame. The other window steps to it one frame at a time, as the clock
+// did, and turns the page with its own neighbours, so it shows the same picture.
+let posted = ""
+const post = () => {
+  if (!cur || busy || !leading()) return
+  const k = `${cur.i}|${cur.f}`
+  if (k === posted) return
+  posted = k
+  send({ frame: [cur.i, cur.f], speaker })
+}
+const stepTo = (m, f) => {
+  const was = m.f
+  while (m.f < f) tickTo(m, m.f + 1)
+  while (m.f > f) tickTo(m, m.f - 1)
+  if (m === cur && was < m.cp.enter && m.f >= m.cp.enter) prepare()
+}
+let want = null
+const follow = (target) => {
+  want = target
+  if (busy) return
+  pending = false
+  mode = "play"
+  while (want) {
+    const [i, f] = want
+    want = null
+    if (cur?.i === i) stepTo(cur, f)
+    else if (nxt && nxt.i === i && cur) {
+      // The clock left on an exit frame: step the old page there first.
+      for (let n = 0; !isExit(cur) && n <= cur.cp.enter + cur.cp.hold; n++) tickTo(cur, cur.f + 1)
+      swapNext(cur.f)
+      stepTo(cur, f)
+    } else if (prv && prv.i === i && cur) {
+      stepTo(cur, 0)
+      swapPrev()
+      stepTo(cur, f)
+    } else {
+      return seek(i, f, false)
+    }
+  }
+}
+
+// The keys that turn the page go to the clock.
+const go = (k) => {
+  if (!leading()) return send({ key: k })
+  if (k === "ArrowRight" || k === " " || k === "PageDown") next()
+  else if (k === "ArrowLeft" || k === "PageUp") prev()
+}
+const say = (text) => {
+  const box = document.getElementById("say")
+  box.textContent = text
+  box.style.display = text ? "block" : "none"
+  clearTimeout(say.t)
+  if (text) say.t = setTimeout(() => say(""), 8000)
+}
+
+// Pen: drawn above the checkpoint, never inside it. Wiped on every page change. A stroke is kept
+// in stage pixels and drawn again on each change, so it has one even shade, can fade, and maps
+// onto the other window. A stroke of the H pen stays; a stroke of the highlighter fades after it ends.
+const ink = pen.getContext("2d")
+const HOLD = 2000, FADE = 1000
+let strokes = [], drawing = null, fading = false
+function render(now = performance.now()) {
+  ink.setTransform(1, 0, 0, 1, 0, 0)
+  ink.clearRect(0, 0, pen.width, pen.height)
+  ink.setTransform(1, 0, 0, 1, edge[0], edge[1])
+  ink.lineWidth = 28
+  ink.lineCap = ink.lineJoin = "round"
+  strokes = strokes.filter((k) => !k.end || now - k.end < HOLD + FADE)
+  for (const k of strokes) {
+    const a = k.end ? Math.min(1, 1 - (now - k.end - HOLD) / FADE) : 1
+    ink.strokeStyle = `rgba(255, 221, 51, ${(0.55 * a).toFixed(3)})`
+    ink.beginPath()
+    ink.moveTo(...k.pts[0])
+    for (const pt of k.pts.slice(1)) ink.lineTo(...pt)
+    ink.stroke()
+  }
+  fading = strokes.some((k) => k.end)
+  if (fading) requestAnimationFrame(render)
+}
+function wipe() {
+  strokes = []
+  drawing = null
+  render()
+}
+const share = (k) => send({ stroke: { id: k.id, pts: k.pts, fade: !!k.fade, ended: !!k.end } })
+// Stage pixels: the stage starts at 0, the edge of the window is below 0 or above 1920 and 1080.
+const at = (e) => {
+  const r = pen.getBoundingClientRect()
+  return [((e.clientX - r.left) * pen.width) / r.width - edge[0], ((e.clientY - r.top) * pen.height) / r.height - edge[1]]
+}
+const point = (p) => {
+  laser.style.display = p ? "block" : "none"
+  if (p) Object.assign(laser.style, { left: `${p[0]}px`, top: `${p[1]}px` })
+}
+// In full screen, and always in the presenter view, the mouse is a highlighter: a drag draws,
+// and the stroke fades out.
+const present = () => !!(document.fullscreenElement || document.webkitFullscreenElement)
+const sync = () => {
+  document.body.classList.toggle("present", present())
+  status()
+}
+addEventListener("fullscreenchange", sync)
+addEventListener("webkitfullscreenchange", sync)
+// A pointer that does not draw turns the page: a tap on the right half or a swipe to the left
+// goes to the next checkpoint, a tap on the left half or a swipe to the right goes back. While
+// the presenter view is open, the slide window does not turn the page: a click there only
+// brings it to the front.
+let touch = null, still = 0
+pen.addEventListener("pointerdown", (e) => {
+  if (e.button > 0) return
+  pen.setPointerCapture(e.pointerId)
+  const pt = at(e)
+  if (pen.classList.contains("on")) return void strokes.push((drawing = { id: Math.random(), pts: [pt], end: 0 }))
+  touch = { id: e.pointerId, x: e.clientX, y: e.clientY, pt, mark: (speaker || present()) && e.pointerType === "mouse" }
+})
+pen.addEventListener("pointermove", (e) => {
+  if (speaker && e.pointerType === "mouse") {
+    // The laser follows the mouse over the small slide and goes after 2 s without movement.
+    const p = at(e).map(Math.round)
+    point(p)
+    send({ laser: p })
+    clearTimeout(still)
+    still = setTimeout(() => (point(null), send({ laser: null })), 2000)
+  }
+  if (!e.buttons) return
+  if (touch?.mark && !drawing && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) >= 16) {
+    // The drag of a highlighter starts where the button went down.
+    strokes.push((drawing = { id: Math.random(), pts: [touch.pt], end: 0, fade: true }))
+    touch = null
+  }
+  if (!drawing) return
+  drawing.pts.push(at(e))
+  share(drawing)
+  if (!fading) render()
+})
+pen.addEventListener("pointerleave", () => {
+  if (!speaker) return
+  clearTimeout(still)
+  point(null)
+  send({ laser: null })
+})
+pen.addEventListener("pointerup", (e) => {
+  if (drawing) {
+    if (drawing.fade) drawing.end = performance.now()
+    share(drawing)
+    drawing = null
+    return render()
+  }
+  if (!touch || touch.id !== e.pointerId) return
+  const dx = e.clientX - touch.x, dy = e.clientY - touch.y
+  touch = null
+  if (!speaker && !leading()) return
+  const r = pen.getBoundingClientRect()
+  if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? "ArrowRight" : "ArrowLeft")
+  else if (Math.hypot(dx, dy) < 16) go(e.clientX >= r.left + r.width / 2 ? "ArrowRight" : "ArrowLeft")
+})
+pen.addEventListener("pointercancel", () => ((touch = null), (drawing = null)))
+
+// F in the slide window: the first press opens the presenter view, the next goes full screen.
+// One press cannot do both: opening a window uses up the key press, and Chrome leaves full
+// screen when a page opens a window on the same display.
+let view = null
+const full = () => {
+  const d = document, root = d.documentElement
+  if (present()) return void (d.exitFullscreen || d.webkitExitFullscreen).call(d)
+  if (leading() && !(view && !view.closed)) {
+    view = open(`${location.pathname}?speaker${location.hash}`, `slide-speaker-${deckName}`, "popup,width=1280,height=760")
+    if (!view) say("瀏覽器擋了講者視窗：允許這個網站開彈出視窗，再按 F。")
+    return
+  }
+  Promise.resolve((root.requestFullscreen || root.webkitRequestFullscreen).call(root)).catch(() => say("瀏覽器沒讓這個視窗全螢幕：點一下這個視窗，再按 F。"))
+}
+function key(k) {
+  if (k === "h" || k === "H") pen.classList.toggle("on")
+  else if ((k === "f" || k === "F") && !speaker) full()
+  else go(k)
+}
+addEventListener("keydown", (e) => key(e.key))
+// The pointer hides after 2 s without movement.
+let idle = 0
+const wake = () => {
+  document.body.classList.remove("idle")
+  clearTimeout(idle)
+  idle = setTimeout(() => document.body.classList.add("idle"), 2000)
+}
+addEventListener("pointermove", wake)
+
+// The slide window tells the presenter view its edge and whether it is in full screen, on every
+// change and on every ping, so the presenter view knows it is there.
+let told = ""
+function status(force) {
+  if (speaker) return
+  const s = { full: present(), edge }
+  if (!force && JSON.stringify(s) === told) return
+  told = JSON.stringify(s)
+  send({ status: s })
+}
+// Presenter view: page number, time since the first page turn, one line on what to press, and the notes.
+let first = null, began = 0, seen = -1e9, full_ = false
+function notes() {
+  if (!speaker || !cur) return
+  document.getElementById("sp-page").textContent = `${cur.i + 1} / ${cps.length}`
+  const box = document.getElementById("notes")
+  if (box.dataset.cp !== String(cur.i)) {
+    box.textContent = cur.cp.notes || ""
+    box.scrollTop = 0
+    box.dataset.cp = cur.i
+    if (first === null) first = cur.i
+    else if (!began && cur.i !== first) began = performance.now()
+  }
+}
+const clock = () => {
+  if (began) {
+    const s = Math.floor((performance.now() - began) / 1000)
+    const hms = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
+    document.getElementById("sp-time").textContent = (hms[0] ? `${hms[0]}:` : "") + hms.slice(1).map((n) => String(n).padStart(2, "0")).join(":")
+  }
+  const hint = performance.now() - seen > 3000 ? "找不到投影片視窗：開投影片頁，按 F。" : full_ ? "" : "投影片視窗還沒全螢幕：點一下投影片視窗，按 F。"
+  document.getElementById("sp-hint").textContent = hint
+}
+
+channel.onmessage = ({ data: m }) => {
+  if (m.bye) heard = -1e9
+  if (m.speaker || m.ping) {
+    heard = performance.now()
+    if (!speaker) status(m.ping)
+  }
+  if (m.frame && !leading()) follow(m.frame)
+  if (m.key && leading()) go(m.key)
+  if (m.hello && leading()) (posted = ""), post()
+  if (m.status && speaker) {
+    seen = performance.now()
+    full_ = m.status.full
+    if (String(m.status.edge) !== String(edge)) (edge = m.status.edge), fit()
+  }
+  if ("laser" in m) point(m.laser)
+  if (m.stroke) {
+    const s = m.stroke
+    let k = strokes.find((x) => x.id === s.id)
+    if (!k) strokes.push((k = { id: s.id, pts: s.pts, fade: s.fade, end: 0 }))
+    k.pts = s.pts
+    if (s.ended && !k.end) k.end = performance.now()
+    if (!fading) render()
+  }
+}
+
+// One tick per screen refresh at 60 Hz, one per two at 120 Hz. Waiting for an exit and
+// running backward use 3 ticks per refresh: every frame still runs, none is skipped.
+let last = performance.now(), acc = 0
+const loop = (t) => {
+  requestAnimationFrame(loop)
+  const dt = t - last
+  last = t
+  if (!playing || busy || !cur || !leading()) return
+  perf.dts.push(dt)
+  if (perf.dts.length > 7200) perf.dts.shift()
+  const unit = Math.abs(dt - 1000 / 60) < 3 ? 1 : Math.abs(dt - 1000 / 120) < 1.5 ? 0.5 : (dt * FPS) / 1000
+  acc = Math.min(acc + unit * (mode === "reverse" || pending ? 3 : 1), 6)
+  while (acc >= 1) {
+    acc -= 1
+    if (mode === "reverse") backward()
+    else forward()
+  }
+  post()
+}
+
+window.slide = {
+  deck, state, next, prev, seek, key, wake,
+  step: () => (mode === "reverse" ? backward() : forward()),
+  back: () => tickTo(cur, cur.f - 1),
+  play: () => (playing = true),
+  pause: () => (playing = false),
+  errors: () => [...(cur?.s.errors ?? [])],
+  doc: () => cur?.frame.contentDocument,
+  lastSwap: () => lastSwap,
+  nextReady: () => !!nxt || cur.i + 1 >= cps.length,
+  prevReady: () => !!prv || cur.i === 0 || !canReverse(cur.cp),
+  // Refresh intervals since the last reset, in ms. "long" counts refreshes over 1.5 times the median.
+  perf: (reset) => {
+    const d = [...perf.dts].sort((a, b) => a - b)
+    const at = (p) => +(d[Math.min(d.length - 1, Math.floor(d.length * p))] ?? 0).toFixed(2)
+    const out = { refreshes: d.length, p50: at(0.5), p95: at(0.95), max: at(1), long: d.filter((x) => x > at(0.5) * 1.5).length, mounts: [...perf.mounts], keys: [...perf.keys] }
+    if (reset) perf.dts = [], perf.mounts = [], perf.keys = []
+    return out
+  },
+}
+const start = Number(location.hash.slice(1)) || 1
+if (speaker) {
+  // The presenter view shows the frame of the slide window first, then takes the clock. With no
+  // slide window it plays alone, for a rehearsal.
+  document.body.classList.add("speaker")
+  fit()
+  send({ hello: true })
+  const t0 = performance.now()
+  await new Promise(function wait(r) {
+    if ((cur && !busy && !want) || (!busy && performance.now() - t0 > 1500)) r()
+    else setTimeout(() => wait(r), 50)
+  })
+  if (!cur) await seek(Math.min(cps.length, Math.max(1, start)) - 1, start > 1 ? undefined : 0)
+  leads = true
+  send({ ping: true })
+  setInterval(() => send({ ping: true }), 1000)
+  setInterval(clock, 500)
+  addEventListener("pagehide", () => send({ bye: true }))
+} else {
+  fit()
+  send({ hello: true })
+  await seek(Math.min(cps.length, Math.max(1, start)) - 1, start > 1 ? undefined : 0)
+}
+window.slide.loaded = true
+requestAnimationFrame(loop)
 </script>
 </body>
 </html>
