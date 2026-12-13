@@ -268,7 +268,7 @@ const backward = () => {
 // Fresh mount of checkpoint i, then every frame up to f. Same path for people and tools.
 // A follower does not wait for the neighbours: the next frame may already be waiting.
 const leaving = []
-async function seek(i, f = cps[i].enter, wait = true) {
+async function seek(i, f = cps[i].enter, wait = true, ink = false) {
   const mine = ++token
   busy++
   try {
@@ -279,7 +279,7 @@ async function seek(i, f = cps[i].enter, wait = true) {
     cur = nxt = prv = null
     pending = false
     mode = "play"
-    wipe()
+    if (!ink) wipe()
     const m = await mount(i)
     if (mine !== token) return unmount(m)
     for (let k = 1; k <= f; k++) m.s.tick(k)
@@ -320,6 +320,11 @@ const prev = () => {
   if (cur.f > cur.cp.enter) tickTo(cur, cur.cp.enter + loopOf(cur))
   mode = "reverse"
 }
+// Enter replays the entry of this checkpoint from frame 0 and stops in the hold. The ink stays.
+const replay = () => {
+  if (!cur || busy) return
+  seek(cur.i, 0, true, true)
+}
 const done = (key) => pressed && (perf.keys.push({ key, ms: Math.round(performance.now() - pressed) }), (pressed = 0))
 let known = null
 const state = () => {
@@ -356,6 +361,8 @@ const follow = (target) => {
   while (want) {
     const [i, f] = want
     want = null
+    // A jump back to frame 0 of the same page is a replay: load it again, as the clock did.
+    if (cur?.i === i && f === 0 && cur.f > 12) return seek(i, 0, false, true)
     if (cur?.i === i) stepTo(cur, f)
     else if (nxt && nxt.i === i && cur) {
       // The clock left on an exit frame: step the old page there first.
@@ -377,6 +384,7 @@ const go = (k) => {
   if (!leading()) return send({ key: k })
   if (k === "ArrowRight" || k === " " || k === "PageDown") next()
   else if (k === "ArrowLeft" || k === "PageUp") prev()
+  else if (k === "Enter") replay()
 }
 const say = (text) => {
   const box = document.getElementById("say")
