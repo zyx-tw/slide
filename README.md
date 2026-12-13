@@ -40,6 +40,7 @@ Keys in the player:
 |-----|------|
 | Right, Space | Next checkpoint, at the next exit frame of the loop |
 | Left | Previous checkpoint, with the entry in reverse |
+| Enter | Replay the entry of this checkpoint from frame 0, then hold; both windows replay together |
 | F | Presenter mode: the first press opens the presenter view, the next press (in the slide window) goes full screen |
 | H | Pen |
 | Tap on the right half, swipe left | Next checkpoint, as Right |
