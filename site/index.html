@@ -68,8 +68,7 @@ const leading = () => (speaker ? leads : performance.now() - heard > 2500)
 // The window around the 16:9 stage, in stage pixels on each side. A checkpoint gets it as
 // --slide-edge-x and --slide-edge-y: its frame grows to the window and its page moves back by
 // the same amount, so a page that ignores them looks the same, and a page can put a header or
-// a footer on the edge of the window. The presenter view copies the edge of the slide window,
-// so its small slide is the picture the audience sees.
+// a footer on the edge of the window. The presenter view has no edge: its small slide is the stage.
 let edge = [0, 0]
 const extend = (frame) => {
   const [x, y] = edge
@@ -100,10 +99,11 @@ const fit = () => {
     if (viewport.content !== content) viewport.content = content
   }
   if (speaker) {
-    // The small slide fills its pane: the stage and the edge of the slide window.
-    const r = pane.getBoundingClientRect(), [x, y] = edge
-    const k = Math.min(r.width / (W + 2 * x), r.height / (H + 2 * y))
-    Object.assign(el.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px`, transform: `scale(${k}) translate(-50%, -50%)` })
+    // The small slide is the 16:9 stage, as large as its pane allows, at the top of the pane.
+    // It leaves out the edge of the slide window, which a window of another shape would add.
+    const r = pane.getBoundingClientRect()
+    const k = Math.min(r.width / W, r.height / H)
+    Object.assign(el.style, { left: `${r.left + r.width / 2}px`, top: `${r.top}px`, transform: `scale(${k}) translate(-50%, 0)` })
   } else {
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
     const k = Math.min(vw / W, vh / H)
@@ -267,11 +267,15 @@ const backward = () => {
 }
 // Fresh mount of checkpoint i, then every frame up to f. Same path for people and tools.
 // A follower does not wait for the neighbours: the next frame may already be waiting.
+const leaving = []
 async function seek(i, f = cps[i].enter, wait = true) {
   const mine = ++token
   busy++
   try {
-    for (const m of [cur, nxt, prv, ...trash.splice(0)]) unmount(m)
+    // The page on screen stays until the new one shows: a blank while the new page loads is
+    // a white flash on the screen, or a blank window when Safari takes long to load.
+    for (const m of [nxt, prv, ...trash.splice(0)]) unmount(m)
+    if (cur) leaving.push(cur)
     cur = nxt = prv = null
     pending = false
     mode = "play"
@@ -282,6 +286,7 @@ async function seek(i, f = cps[i].enter, wait = true) {
     m.f = f
     cur = m
     show(cur)
+    while (leaving.length) unmount(leaving.pop())
     remember(cur.i)
     if (f >= m.cp.enter) wait ? await prepare() : prepare()
   } finally {
@@ -513,12 +518,12 @@ const wake = () => {
 }
 addEventListener("pointermove", wake)
 
-// The slide window tells the presenter view its edge and whether it is in full screen, on every
+// The slide window tells the presenter view whether it is in full screen, on every
 // change and on every ping, so the presenter view knows it is there.
 let told = ""
 function status(force) {
   if (speaker) return
-  const s = { full: present(), edge }
+  const s = { full: present() }
   if (!force && JSON.stringify(s) === told) return
   told = JSON.stringify(s)
   send({ status: s })
@@ -559,7 +564,6 @@ channel.onmessage = ({ data: m }) => {
   if (m.status && speaker) {
     seen = performance.now()
     full_ = m.status.full
-    if (String(m.status.edge) !== String(edge)) (edge = m.status.edge), fit()
   }
   if ("laser" in m) point(m.laser)
   if (m.stroke) {
@@ -617,6 +621,8 @@ if (speaker) {
   // The presenter view shows the frame of the slide window first, then takes the clock. With no
   // slide window it plays alone, for a rehearsal.
   document.body.classList.add("speaker")
+  // The bar gets its text after the first fit and grows, which moves the pane down.
+  new ResizeObserver(() => fit()).observe(pane)
   fit()
   send({ hello: true })
   const t0 = performance.now()
