@@ -21,7 +21,8 @@
   /* Full screen: the mouse is a highlighter, and the cursor shows its tip. */
   body.present #pen { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='12' fill='rgba(255,221,51,0.55)' stroke='rgba(120,100,0,0.6)' stroke-width='1.5'/%3E%3C/svg%3E") 16 16, crosshair; }
   body.idle, body.idle #pen { cursor: none; }
-  #speaker { display: none; box-sizing: border-box; height: 100%; padding: 48px; background: var(--background); }
+  /* A long note scrolls inside the speaker window; html and body never scroll. */
+  #speaker { display: none; box-sizing: border-box; height: 100%; padding: 48px; overflow-y: auto; background: var(--background); }
   #speaker h1 { margin: 0 0 24px; font-size: 24px; font-weight: 500; }
   #speaker p { margin: 0 0 24px; font-size: 24px; line-height: 40px; white-space: pre-wrap; }
   #speaker .quiet { color: var(--muted-foreground); font-size: 16px; }
@@ -52,7 +53,10 @@ if (q.has("speaker")) {
     if (!s.state) return
     const cp = cps[s.state.cp]
     document.getElementById("sp-title").textContent = `${s.state.cp + 1} / ${cps.length}`
-    document.getElementById("sp-notes").textContent = cp.notes || ""
+    const notes = document.getElementById("sp-notes")
+    if (notes.dataset.cp !== String(s.state.cp)) document.getElementById("speaker").scrollTop = 0
+    notes.dataset.cp = s.state.cp
+    notes.textContent = cp.notes || ""
     document.getElementById("sp-state").textContent = s.state.pending ? `${s.state.countdown} 格後換頁` : ""
   }
   addEventListener("keydown", (e) => channel.postMessage({ key: e.key }))
