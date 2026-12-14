@@ -75,6 +75,23 @@ try {
   st = await state(s)
   row("second prev cuts to the previous hold", st.cp === 0 && st.frame === cps[0].enter && st.mode === "play", st)
 
+  // A cut whose page fails to load (an aborted request) keeps the old page playing, and the
+  // next press tries again.
+  await s.page.evaluate(([f]) => slide.seek(1, f), [cps[1].enter])
+  await s.page.route(`**/${cps[0].file}`, (r) => r.abort(), { times: 1 })
+  await s.page.evaluate(() => void slide.prev())
+  await s.page.evaluate(() => void slide.prev())
+  await s.page.waitForFunction(() => !slide.state().busy, null, { timeout: 10000 }).catch(() => {})
+  const kept = await state(s)
+  await steps(s, 3)
+  const moved = await state(s)
+  await s.page.waitForFunction(() => slide.prevReady())
+  await s.page.evaluate(() => slide.prev())
+  await s.page.evaluate(() => slide.prev())
+  await s.page.waitForFunction(() => !slide.state().busy && slide.state().cp === 0)
+  st = await state(s)
+  row("failed cut keeps the page, next press retries", kept.cp === 1 && moved.frame !== kept.frame && st.cp === 0 && st.frame === cps[0].enter, { kept, moved, st })
+
   // 3. Isolation: checkpoint 3 reached by playing through equals a direct jump.
   await s.page.evaluate(() => slide.seek(0, 0))
   for (let i = 0; i < cps.length - 1; i++) {

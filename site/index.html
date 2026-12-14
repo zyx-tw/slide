@@ -296,7 +296,20 @@ async function seek(i, f = cps[i].enter, wait = true, ink = false) {
     pending = false
     mode = "play"
     if (!ink) wipe()
-    const m = await mount(i)
+    let m
+    try {
+      m = await mount(i)
+    } catch (e) {
+      // A page that fails to load (an aborted request, a timeout) leaves the old page playing,
+      // with its neighbours, so the next press tries again instead of finding no page.
+      if (mine !== token || !leaving.length) throw e
+      console.error(e)
+      cur = leaving.pop()
+      while (leaving.length) unmount(leaving.pop())
+      show(cur)
+      if (cur.f >= cur.cp.enter) prepare()
+      return
+    }
     if (mine !== token) return unmount(m)
     for (let k = 1; k <= f; k++) m.s.tick(k)
     m.f = f
