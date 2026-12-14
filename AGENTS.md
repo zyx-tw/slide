@@ -15,7 +15,7 @@ Rules for changing this repository.
 
 1. The picture is a function of the checkpoint and the frame. Do not add a code path where wall time, network order or history changes a frame.
 2. A checkpoint reads time only through `performance.now`, `Date`, timers, `requestAnimationFrame`, CSS animations, WAAPI or GSAP. Add a new source of time to `site/shim.js` first.
-3. A change to `site/` or `tools/` passes `npm run accept` (29 of 29). A change to a deck passes `npm run check`.
+3. A change to `site/` or `tools/` passes `npm run accept` (32 of 32). A change to a deck passes `npm run check`.
 4. A new check gets a case in `test/broken/` that makes it fail.
 5. A deck uses shared libraries from `/vendor/`. A library that only one deck needs goes into that deck.
 6. A deck of the owner takes its colours from `/theme.css` (soft white paper, warm ink), unless its owner asks for another look. The framework does not enforce a theme.

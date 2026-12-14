@@ -134,7 +134,11 @@ async function mount(i) {
   const t0 = performance.now()
   const cp = cps[i]
   const url = new URL(cp.file, deckUrl)
-  const html = await (await fetch(url, manual ? { cache: "no-store" } : {})).text()
+  // A missing file answers 404, for example while a deck upload replaces it: that is a failed
+  // mount, not a page that reads "Not found".
+  const res = await fetch(url, manual ? { cache: "no-store" } : {})
+  if (!res.ok) throw new Error(`Checkpoint "${cp.id}" did not load: ${url.pathname} answered ${res.status}.`)
+  const html = await res.text()
   const inject = `<base href="${url.href}"><script src="${new URL("shim.js", base).href}"></scr` + `ipt>`
   const frame = document.createElement("iframe")
   frame.style.visibility = "hidden"
@@ -196,17 +200,29 @@ const isExit = (m, f = m.f) => f >= m.cp.enter && exitsOf(m.cp).includes(loopOf(
 const stale = (mine, c) => mine !== token || cur !== c
 
 // Fill the neighbours while the hold loops, never during an entry. Old checkpoints are freed here too.
+// A neighbour that fails to mount stays empty and is logged: the next press of next mounts it
+// again, and prev without it cuts. One fill runs at a time for the same page, so presses while it
+// loads add no mounts.
 const trash = []
-async function prepare() {
-  const mine = token, c = cur
+let filling = null
+function prepare() {
+  if (filling && filling.mine === token && filling.c === cur) return filling.p
+  const f = { mine: token, c: cur }
+  f.p = fill(f.mine, f.c).finally(() => filling === f && (filling = null))
+  filling = f
+  return f.p
+}
+const tryMount = (i) => mount(i).catch((e) => (console.error(e), null))
+async function fill(mine, c) {
   while (trash.length) unmount(trash.pop())
   if (!nxt && c.i + 1 < cps.length) {
-    const m = await mount(c.i + 1)
-    if (stale(mine, c) || nxt) unmount(m)
-    else nxt = m
+    const m = await tryMount(c.i + 1)
+    if (m && (stale(mine, c) || nxt)) unmount(m)
+    else if (m) nxt = m
   }
   if (!prv && c.i > 0 && canReverse(c.cp)) {
-    const m = await mount(c.i - 1)
+    const m = await tryMount(c.i - 1)
+    if (!m) return
     const to = landing(m.cp)
     for (let k = 1; k <= to; k++) {
       m.s.tick(k)
@@ -307,7 +323,10 @@ const next = () => {
     prepare()
   } else if (cur.i + 1 < cps.length) {
     if (nxt && isExit(cur)) swapNext(cur.f)
-    else pending = true
+    else {
+      pending = true
+      if (!nxt) prepare()
+    }
   }
   post()
 }
