@@ -47,8 +47,36 @@ const q = new URLSearchParams(location.search)
 const base = new URL("/", location.href)
 const deckName = location.pathname.split("/").filter(Boolean)[0] || "demo"
 const deckUrl = new URL(`decks/${deckName}/deck.json`, base)
-const deck = await (await fetch(deckUrl, { cache: "no-store" })).json()
-const cps = deck.checkpoints
+// A deck can be uploaded again while its windows are open. Each window loads deck.json again
+// at every page turn, and the clock names the checkpoint of each frame, so a window never shows
+// the frame of one checkpoint on another.
+const hash = (text) => {
+  let h = 5381
+  for (let k = 0; k < text.length; k++) h = ((h * 33) ^ text.charCodeAt(k)) >>> 0
+  return h
+}
+let deckText = await (await fetch(deckUrl, { cache: "no-store" })).text()
+let deck = JSON.parse(deckText)
+let cps = deck.checkpoints
+let loading = null
+// True when deck.json changed and this window now plays the new one.
+const reload = () =>
+  (loading ??= (async () => {
+    try {
+      const text = await (await fetch(deckUrl, { cache: "no-store" })).text()
+      if (hash(text) === hash(deckText)) return false
+      const d = JSON.parse(text)
+      if (!d.checkpoints?.length) return false
+      deckText = text
+      deck = d
+      cps = d.checkpoints
+      return true
+    } catch {
+      return false
+    } finally {
+      loading = null
+    }
+  })())
 const el = document.getElementById("slide")
 const pen = document.getElementById("pen")
 const laser = document.getElementById("laser")
@@ -106,6 +134,9 @@ const fit = () => {
     Object.assign(el.style, { left: `${r.left + r.width / 2}px`, top: `${r.top}px`, transform: `scale(${k}) translate(-50%, 0)` })
   } else {
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
+    // During a change to or from full screen, Safari can report a window of 0: scale(0) would
+    // leave only the background. Keep the last fit; the next resize fits again.
+    if (!vw || !vh) return
     const k = Math.min(vw / W, vh / H)
     el.style.transform = `scale(${k}) translate(-50%, -50%)`
     edge = [Math.max(0, Math.floor((vw / k - W) / 2)), Math.max(0, Math.floor((vh / k - H) / 2))]
@@ -123,6 +154,8 @@ const fit = () => {
 }
 addEventListener("resize", fit)
 visualViewport.addEventListener("resize", fit)
+// A window that comes back into view fits again: it may have missed a resize while hidden.
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && fit())
 
 // cur plays. nxt waits on frame 0. prv waits on its exit frame, ready for a reverse.
 let cur = null, nxt = null, prv = null
@@ -184,7 +217,17 @@ const show = (m) => {
   for (const x of [prv, nxt]) if (x) Object.assign(x.frame.style, { zIndex: 1, visibility: "hidden" })
   Object.assign(m.frame.style, { zIndex: 2, visibility: "" })
   notes()
+  renew()
 }
+// After a page turn: when deck.json changed, play the new deck from the same checkpoint. Its
+// neighbours belong to the old deck, so the page loads again with new ones.
+const renew = () =>
+  reload().then((changed) => {
+    if (!changed || !cur) return
+    const j = cps.findIndex((c) => c.id === cur.cp.id)
+    if (leading()) seek(j >= 0 ? j : Math.min(cur.i, cps.length - 1))
+    else if (j >= 0) seek(j, Math.min(cur.f, cps[j].enter + cps[j].hold), false)
+  })
 // The address keeps the page (#N, from 1), so a reload or a shared link opens the same page.
 // Safari throws after about 100 calls in 30 s; a page turn must not fail on that.
 const remember = (i) => {
@@ -376,7 +419,7 @@ const post = () => {
   const k = `${cur.i}|${cur.f}`
   if (k === posted) return
   posted = k
-  send({ frame: [cur.i, cur.f], speaker })
+  send({ frame: [cur.i, cur.f], id: cur.cp.id, speaker })
 }
 const stepTo = (m, f) => {
   const was = m.f
@@ -409,6 +452,19 @@ const follow = (target) => {
       return seek(i, f, false)
     }
   }
+}
+
+// Frames that come while deck.json loads only move the target: the last one wins.
+let behind = null
+const catchUp = async (id, f) => {
+  const first = !behind
+  behind = [id, f]
+  if (!first) return
+  await reload()
+  const [lid, lf] = behind
+  behind = null
+  const j = cps.findIndex((c) => c.id === lid)
+  if (j >= 0) seek(j, lf, false)
 }
 
 // The keys that turn the page go to the clock.
@@ -470,6 +526,7 @@ const point = (p) => {
 const present = () => !!(document.fullscreenElement || document.webkitFullscreenElement)
 const sync = () => {
   document.body.classList.toggle("present", present())
+  fit()
   status()
 }
 addEventListener("fullscreenchange", sync)
@@ -598,7 +655,11 @@ channel.onmessage = ({ data: m }) => {
     heard = performance.now()
     if (!speaker) status(m.ping)
   }
-  if (m.frame && !leading()) follow(m.frame)
+  if (m.frame && !leading()) {
+    // A frame of another deck.json: load the deck again, then go to the checkpoint by its id.
+    if (m.id && cps[m.frame[0]]?.id !== m.id) catchUp(m.id, m.frame[1])
+    else follow(m.frame)
+  }
   if (m.key && leading()) go(m.key)
   if (m.hello && leading()) (posted = ""), post()
   if (m.status && speaker) {
@@ -637,7 +698,10 @@ const loop = (t) => {
 }
 
 window.slide = {
-  deck, state, next, prev, seek, key, wake,
+  get deck() {
+    return deck
+  },
+  state, next, prev, seek, key, wake,
   step: () => (mode === "reverse" ? backward() : forward()),
   back: () => tickTo(cur, cur.f - 1),
   play: () => (playing = true),
