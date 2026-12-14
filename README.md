@@ -111,7 +111,7 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 - **Interfaces**: HTTP `https://slide.zyx.tw/<deck>` and `/decks.json`, MCP `slide` (HTTP `https://slide.zyx.tw/mcp` with a bearer token, or stdio `node tools/mcp.mjs`), CLI `node tools/{check,render,strip,pair}.mjs`
 - **Install**: `npm ci && npx playwright install chromium`
 - **Run**: `node server.mjs`, or `node app.mjs` for the player with MCP
-- **Verify**: `npm run accept` prints `32 of 32 passed`
+- **Verify**: `npm run accept` prints `33 of 33 passed`
 - **Config**: `PORT`, `SLIDE_DECKS`, `SLIDE_CHROME`
 - **Secrets**: `SLIDE_TOKEN`, the bearer token of `/mcp`
 - **Limits**: One token writes every deck. Safari is not tested. Neighbour checkpoints mount on the main thread and can drop 1 to 4 frames when a hold starts.
