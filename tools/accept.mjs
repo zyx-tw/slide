@@ -126,7 +126,54 @@ try {
   await s.close()
 }
 
-// 5. Seams: check passes on the deck and fails on a deck with a broken seam and a broken loop.
+// 5. A neighbour that failed to mount, for example during a deck upload, mounts again on the next
+// press and the page turns. Presses while it loads add no mounts. Its own session: the blocked
+// requests log errors on purpose.
+{
+  const r = await open()
+  const rc = r.deck.checkpoints
+  const file = "/" + rc[1].file.split("/").pop()
+  let fail = null, delay = 0
+  await r.page.route((u) => u.pathname.endsWith(file), async (req) => {
+    const how = fail
+    fail = null
+    if (how === "abort") return req.abort()
+    if (how === 404) return req.fulfill({ status: 404, contentType: "text/plain", body: "Not found" })
+    if (delay) await new Promise((ok) => setTimeout(ok, delay))
+    return req.continue()
+  })
+  try {
+    const intoHold = async () => {
+      await r.page.evaluate(() => slide.seek(0, 0))
+      await steps(r, rc[0].enter + 5)
+      await r.page.waitForFunction(() => !slide.state().busy)
+    }
+    for (const how of ["abort", 404]) {
+      fail = how
+      await intoHold()
+      const before = await r.page.evaluate(() => slide.nextReady())
+      await r.page.evaluate(() => slide.next())
+      // Without a second mount the neighbour never comes: fail the row instead of the run.
+      const ready = await r.page.waitForFunction(() => slide.nextReady(), null, { timeout: 15000 }).then(() => true, () => false)
+      await steps(r, rc[0].hold)
+      const st = await state(r)
+      // A 404 answer must not become a page that reads "Not found".
+      const text = await r.page.evaluate(() => slide.doc().body.innerText.trim().slice(0, 40))
+      row(`next after a failed mount (${how}) mounts again and turns`, !before && ready && st.cp === 1 && !st.pending && text !== "Not found", { before, ready, text, ...st })
+    }
+    delay = 1500
+    await intoHold()
+    await r.page.evaluate(() => slide.perf(true))
+    for (let k = 0; k < 3; k++) await r.page.evaluate(() => slide.next())
+    await waitNext(r)
+    const mounts = (await r.page.evaluate(() => slide.perf().mounts)).filter((m) => m.id === rc[1].id).length
+    row("presses while the neighbour loads mount it once", mounts === 1, { mounts })
+  } finally {
+    await r.close()
+  }
+}
+
+// 6. Seams: check passes on the deck and fails on a deck with a broken seam and a broken loop.
 const run = (args) => {
   try {
     return { code: 0, out: Object.values(JSON.parse(execFileSync("node", [path.join(here, "check.mjs"), ...args], { encoding: "utf8" })))[0] }
