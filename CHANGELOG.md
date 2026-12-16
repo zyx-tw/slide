@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.0](https://github.com/zyx-tw/slide/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* **player:** Enter replays the entry of the current page ([#29](https://github.com/zyx-tw/slide/issues/29)) ([d2afdcb](https://github.com/zyx-tw/slide/commit/d2afdcb193af9cfaafb71a0d1412c8e136c5e067)), closes [#27](https://github.com/zyx-tw/slide/issues/27)
+* **player:** presenter mode with a live small slide, notes and a laser ([#26](https://github.com/zyx-tw/slide/issues/26)) ([8de01aa](https://github.com/zyx-tw/slide/commit/8de01aa37bd3f8a34bc960f523dbe9dc1f8014ca)), closes [#25](https://github.com/zyx-tw/slide/issues/25)
+
+
+### Bug fixes
+
+* **player:** a long note scrolls in the speaker window ([#24](https://github.com/zyx-tw/slide/issues/24)) ([5cb80c9](https://github.com/zyx-tw/slide/commit/5cb80c9ea00d31f1e67cb7e644e510f1041bfbbe))
+* **player:** draw phone layers at the size shown, keep the page in the URL ([#20](https://github.com/zyx-tw/slide/issues/20)) ([77380af](https://github.com/zyx-tw/slide/commit/77380af05f80d233102aca79e4b56867e5b22407)), closes [#19](https://github.com/zyx-tw/slide/issues/19)
+* **player:** follow a deck uploaded while the windows are open ([#31](https://github.com/zyx-tw/slide/issues/31)) ([c2291e1](https://github.com/zyx-tw/slide/commit/c2291e128f6f1ca377ab22301ee7563e5417807f))
+* **player:** keep the page on screen during a cut, and make the small slide 16:9 ([#28](https://github.com/zyx-tw/slide/issues/28)) ([72be875](https://github.com/zyx-tw/slide/commit/72be8758b8ea77996da3a4d8ab1e8f0b709973f4)), closes [#27](https://github.com/zyx-tw/slide/issues/27)
+* **player:** keep the page when a cut fails to load the page it goes to ([#38](https://github.com/zyx-tw/slide/issues/38)) ([89b8aea](https://github.com/zyx-tw/slide/commit/89b8aeac73f753e38ddabdd95911e679d3642198)), closes [#37](https://github.com/zyx-tw/slide/issues/37)
+* **player:** mount a failed neighbour again on the next press ([#36](https://github.com/zyx-tw/slide/issues/36)) ([3df99ff](https://github.com/zyx-tw/slide/commit/3df99ff2076649375d37d994b43c0b5716eaa4ff)), closes [#35](https://github.com/zyx-tw/slide/issues/35)
+* **player:** shrink the page on a phone so layers are drawn at the size shown ([#23](https://github.com/zyx-tw/slide/issues/23)) ([5fa42ab](https://github.com/zyx-tw/slide/commit/5fa42ab1b182a3ef87aa898bd04175d979562ddb)), closes [#19](https://github.com/zyx-tw/slide/issues/19)
+* **player:** take back the wide phone viewport ([#22](https://github.com/zyx-tw/slide/issues/22)) ([d09d81b](https://github.com/zyx-tw/slide/commit/d09d81be13bd55ed4db3c3c3a3aa693faec24267)), closes [#19](https://github.com/zyx-tw/slide/issues/19)
+
 ## [0.2.0](https://github.com/zyx-tw/slide/compare/v0.1.0...v0.2.0) (2026-12-11)
 
 
