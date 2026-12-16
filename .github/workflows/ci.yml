@@ -5,7 +5,23 @@ on:
   push:
     branches: [main]
 jobs:
-  check:
+  # A merged pull request already passed these files (its tree is the squash
+  # merge's), so the push to main skips the jobs below and release ships that
+  # image. A direct push, or a main that moved, runs them.
+  built:
+    if: github.event_name == 'push'
+    uses: zyx1121/.github/.github/workflows/built.yml@main
+    permissions:
+      contents: read
+      packages: read
+    with:
+      images: '["ghcr.io/zyx-tw/slide"]'
+
+  # The player against its acceptance matrix. It times the running player, so
+  # it has a machine of its own.
+  accept:
+    needs: built
+    if: ${{ !cancelled() && needs.built.outputs.hit != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -15,10 +31,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      # The player against its acceptance matrix, then every deck in decks/.
       - run: npm run accept
+
+  # Every deck in decks/.
+  check:
+    needs: built
+    if: ${{ !cancelled() && needs.built.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run check
+
   image:
+    needs: built
+    if: ${{ !cancelled() && needs.built.outputs.hit != 'true' }}
     uses: zyx1121/.github/.github/workflows/image.yml@main
     permissions:
       contents: read
@@ -27,7 +59,9 @@ jobs:
       images: '[{"name": "ghcr.io/zyx-tw/slide"}]'
       smoke: bash deploy/smoke.sh
   promote:
-    needs: [check, image]
+    # A skipped job skips every job after it, so name each result.
+    needs: [accept, check, image]
+    if: ${{ !cancelled() && needs.accept.result == 'success' && needs.check.result == 'success' && needs.image.result == 'success' }}
     uses: zyx1121/.github/.github/workflows/promote.yml@main
     permissions:
       contents: read
